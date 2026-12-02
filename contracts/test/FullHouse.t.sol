@@ -230,7 +230,9 @@ contract FullHouseBookingTest is FullHouseBase {
         assertEq(fh.getBooking(id).paidSeats, 3);
     }
 
-    function test_pay_relayerNeedsNoTokensAndPayerNeedsNoGas() public {
+    /// Shows the relayer, not the payer, submits the payment and holds no tokens. It does NOT prove the payer
+    /// needs no gas (a prank skips gas accounting): the real proof is the Aevum tx in docs/PROOF.md section 0.
+    function test_pay_relayerSubmitsForPayer() public {
         uint256 id = _create(2);
         address friend = friends[0];
         vm.deal(friend, 0);
@@ -625,6 +627,7 @@ contract FullHouseActionTest is FullHouseBase {
         return FullHouse.Action({
             kind: kind,
             bookingId: id,
+            bookingHash: fh.getBooking(id).bookingHash,
             signer: signer,
             debtor: debtor,
             seats: seats,
@@ -637,7 +640,15 @@ contract FullHouseActionTest is FullHouseBase {
     function _sign(uint256 key, FullHouse.Action memory act) internal view returns (bytes memory) {
         bytes32 structHash = keccak256(
             abi.encode(
-                fh.ACTION_TYPEHASH(), act.kind, act.bookingId, act.signer, act.debtor, act.seats, act.nonce, act.deadline
+                fh.ACTION_TYPEHASH(),
+                act.kind,
+                act.bookingId,
+                act.bookingHash,
+                act.signer,
+                act.debtor,
+                act.seats,
+                act.nonce,
+                act.deadline
             )
         );
         (uint8 v, bytes32 r, bytes32 s) =
@@ -673,7 +684,17 @@ contract FullHouseActionTest is FullHouseBase {
         assertEq(fh.DOMAIN_SEPARATOR(), expected);
         FullHouse.Action memory act = _action(FullHouse.ActionKind.CancelSeat, 1, friends[0], address(0), 0);
         bytes32 structHash = keccak256(
-            abi.encode(fh.ACTION_TYPEHASH(), act.kind, act.bookingId, act.signer, act.debtor, act.seats, act.nonce, act.deadline)
+            abi.encode(
+                fh.ACTION_TYPEHASH(),
+                act.kind,
+                act.bookingId,
+                act.bookingHash,
+                act.signer,
+                act.debtor,
+                act.seats,
+                act.nonce,
+                act.deadline
+            )
         );
         assertEq(fh.actionDigest(act), keccak256(abi.encodePacked("\x19\x01", expected, structHash)));
     }
@@ -755,6 +776,18 @@ contract FullHouseActionTest is FullHouseBase {
         assertEq(fh.seatsHeld(id, friends[0]), 1);
     }
 
+    /// An action carries the booking hash it was signed for. One signed for an id before it existed (hash 0)
+    /// is rejected once that id holds a real booking.
+    function test_action_bookingHashMustMatch() public {
+        FullHouse.Action memory early = _action(FullHouse.ActionKind.CancelBooking, 1, org, address(0), 0);
+        assertEq(early.bookingHash, bytes32(0));
+        bytes memory sig = _sign(orgKey, early);
+        _create(3); // booking 1 now exists
+        vm.expectRevert(FullHouse.BookingMismatch.selector);
+        fh.executeAction(early, sig);
+        assertEq(uint8(_status(1)), uint8(FullHouse.Status.Open));
+    }
+
     function test_action_tamperedFieldsFail() public {
         uint256 a = _createWith(3, PRICE, "a");
         uint256 b = _createWith(3, PRICE, "b");
@@ -762,9 +795,15 @@ contract FullHouseActionTest is FullHouseBase {
         _pay(b, 0);
         FullHouse.Action memory act = _action(FullHouse.ActionKind.CancelSeat, a, friends[0], address(0), 0);
         bytes memory sig = _sign(friendKeys[0], act);
-        act.bookingId = b; // relayer points the signature at another booking
+        // relayer points the signature at another booking: the hash check catches it
+        act.bookingId = b;
+        vm.expectRevert(FullHouse.BookingMismatch.selector);
+        fh.executeAction(act, sig);
+        // and if it also swaps in the other booking's hash, the signature no longer matches
+        act.bookingHash = fh.getBooking(b).bookingHash;
         vm.expectRevert(FullHouse.BadActionSignature.selector);
         fh.executeAction(act, sig);
+        assertEq(fh.seatsHeld(b, friends[0]), 1);
     }
 
     function test_action_expiredDeadlineFails() public {

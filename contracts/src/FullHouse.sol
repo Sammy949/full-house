@@ -65,6 +65,8 @@ contract FullHouse is ReentrancyGuard, EIP712, Nonces {
         Status status;
         uint64 deadline; // seats can be paid while block.timestamp < deadline
         bytes32 ref; // the venue's reference (table, slot, event), opaque
+        address payout; // snapshot of the venue's payout at creation: where this booking is paid
+        bytes32 bookingHash; // hash of every term above that was fixed at creation; see bookingHashOf
     }
 
     /// @notice What a payer signs, minus `to` (always this contract), `value` and `nonce` (both derived here).
@@ -91,6 +93,7 @@ contract FullHouse is ReentrancyGuard, EIP712, Nonces {
     struct Action {
         ActionKind kind;
         uint256 bookingId;
+        bytes32 bookingHash;
         address signer;
         address debtor;
         uint8 seats;
@@ -99,7 +102,7 @@ contract FullHouse is ReentrancyGuard, EIP712, Nonces {
     }
 
     bytes32 public constant ACTION_TYPEHASH = keccak256(
-        "Action(uint8 kind,uint256 bookingId,address signer,address debtor,uint8 seats,uint256 nonce,uint256 deadline)"
+        "Action(uint8 kind,uint256 bookingId,bytes32 bookingHash,address signer,address debtor,uint8 seats,uint256 nonce,uint256 deadline)"
     );
 
     // ------------------------------------------------------------------ constants
@@ -122,7 +125,7 @@ contract FullHouse is ReentrancyGuard, EIP712, Nonces {
     mapping(uint256 bookingId => mapping(address payer => uint8 seats)) public seatsHeld;
     mapping(uint256 bookingId => address[]) private _payers;
     /// @notice Bumped when a payer cancels, so their next seat signature uses a fresh nonce.
-    mapping(uint256 bookingId => mapping(address payer => uint8)) public payAttempt;
+    mapping(uint256 bookingId => mapping(address payer => uint32)) public payAttempt;
     mapping(address account => uint256 amount) public refundCredit;
     mapping(uint256 bookingId => mapping(address debtor => uint256 amount)) public iou;
     /// @notice Everything ever assigned to a debtor on a booking. Only grows, so each settle nonce is unique.
@@ -182,6 +185,7 @@ contract FullHouse is ReentrancyGuard, EIP712, Nonces {
     error ActionExpired();
     error BadActionSignature();
     error BadActionParams();
+    error BookingMismatch();
 
     constructor(IERC20 token_) EIP712("FullHouse", "1") {
         if (address(token_) == address(0)) revert ZeroAddress();
@@ -203,8 +207,8 @@ contract FullHouse is ReentrancyGuard, EIP712, Nonces {
         emit VenueRegistered(venueId, msg.sender, payout, holdWindow, allowBackstop, name);
     }
 
-    /// @notice Change a venue's terms. Applies to bookings created afterwards (deadline and backstop are
-    ///         fixed per booking); the payout address applies to every booking confirmed afterwards.
+    /// @notice Change a venue's terms. Applies only to bookings created afterwards: every booking's terms,
+    ///         including where it is paid, are fixed when it is created.
     function updateVenue(uint256 venueId, address payout, uint32 holdWindow, bool allowBackstop, bool active) external {
         Venue storage v = _venues[venueId];
         if (v.admin != msg.sender) revert NotVenueAdmin();
@@ -238,6 +242,10 @@ contract FullHouse is ReentrancyGuard, EIP712, Nonces {
         if (seatPrice == 0) revert ZeroPrice();
         if (a.from == address(0)) revert ZeroAddress();
 
+        // The nonce binds the venue's current payout, hold window and backstop setting (see createNonce):
+        // computed before any state changes so a venue update between signing and now makes it mismatch.
+        bytes32 nonce = createNonce(a.from, venueId, seatPrice, seats, ref, salt);
+
         bookingId = ++bookingCount;
         uint64 deadline = uint64(block.timestamp) + v.holdWindow;
         _bookings[bookingId] = Booking({
@@ -251,8 +259,12 @@ contract FullHouse is ReentrancyGuard, EIP712, Nonces {
             allowBackstop: v.allowBackstop,
             status: Status.Open,
             deadline: deadline,
-            ref: ref
+            ref: ref,
+            payout: v.payout,
+            bookingHash: bytes32(0)
         });
+        Booking storage b = _bookings[bookingId];
+        b.bookingHash = bookingHashOf(b, nonce);
         seatsHeld[bookingId][a.from] = 1;
         _payers[bookingId].push(a.from);
 
@@ -260,7 +272,7 @@ contract FullHouse is ReentrancyGuard, EIP712, Nonces {
         emit SeatPaid(bookingId, a.from, 1);
 
         // Reverts (and undoes everything above) if this exact signature was already used.
-        _pull(a, seatPrice, createNonce(a.from, venueId, seatPrice, seats, ref, salt));
+        _pull(a, seatPrice, nonce);
     }
 
     /// @notice Pay one seat. If it is the last one, the venue is paid in this same transaction.
@@ -356,6 +368,7 @@ contract FullHouse is ReentrancyGuard, EIP712, Nonces {
     function executeAction(Action calldata act, bytes calldata signature) external nonReentrant {
         if (block.timestamp > act.deadline) revert ActionExpired();
         if (act.kind != ActionKind.AssignIou && (act.debtor != address(0) || act.seats != 0)) revert BadActionParams();
+        if (act.bookingHash != _bookings[act.bookingId].bookingHash) revert BookingMismatch();
         if (!SignatureChecker.isValidSignatureNow(act.signer, actionDigest(act), signature)) {
             revert BadActionSignature();
         }
@@ -372,7 +385,15 @@ contract FullHouse is ReentrancyGuard, EIP712, Nonces {
         return _hashTypedDataV4(
             keccak256(
                 abi.encode(
-                    ACTION_TYPEHASH, act.kind, act.bookingId, act.signer, act.debtor, act.seats, act.nonce, act.deadline
+                    ACTION_TYPEHASH,
+                    act.kind,
+                    act.bookingId,
+                    act.bookingHash,
+                    act.signer,
+                    act.debtor,
+                    act.seats,
+                    act.nonce,
+                    act.deadline
                 )
             )
         );
@@ -410,7 +431,9 @@ contract FullHouse is ReentrancyGuard, EIP712, Nonces {
         return _payers[bookingId];
     }
 
-    /// @notice The nonce an organiser signs to open a booking with these exact terms.
+    /// @notice The nonce an organiser signs to open a booking with these exact terms, at the venue's CURRENT
+    ///         payout, hold window and backstop setting. If the venue changes any of them before the booking is
+    ///         created, the signature no longer matches and createBooking reverts.
     function createNonce(
         address organiser,
         uint256 venueId,
@@ -419,27 +442,59 @@ contract FullHouse is ReentrancyGuard, EIP712, Nonces {
         bytes32 ref,
         bytes32 salt
     ) public view returns (bytes32) {
+        Venue storage v = _venues[venueId];
+        bytes32 venueTerms = keccak256(abi.encode(venueId, v.payout, v.holdWindow, v.allowBackstop));
         return keccak256(
-            abi.encode("FullHouse.create", block.chainid, address(this), organiser, venueId, seatPrice, seats, ref, salt)
+            abi.encode("FullHouse.create", block.chainid, address(this), organiser, venueTerms, seatPrice, seats, ref, salt)
+        );
+    }
+
+    /// @dev The hash of a booking's fixed terms plus the organiser's one-time create nonce (so two bookings with
+    ///      identical terms still differ). Seat, backstop and IOU signatures and signed actions all bind to it, so
+    ///      a signature is for exactly one booking. A booking id that doesn't exist yet has hash 0, so a signature
+    ///      made in advance for it can never become valid.
+    function bookingHashOf(Booking storage b, bytes32 createNonce_) private view returns (bytes32) {
+        return keccak256(
+            abi.encode(
+                b.organiser, b.venueId, b.payout, b.seatPrice, b.seats, b.ref, b.deadline, b.allowBackstop, createNonce_
+            )
         );
     }
 
     /// @notice The nonce `payer` signs to pay a seat in `bookingId` (changes after they cancel).
     function seatNonce(uint256 bookingId, address payer) public view returns (bytes32) {
         return keccak256(
-            abi.encode("FullHouse.seat", block.chainid, address(this), bookingId, payer, payAttempt[bookingId][payer])
+            abi.encode(
+                "FullHouse.seat",
+                block.chainid,
+                address(this),
+                bookingId,
+                _bookings[bookingId].bookingHash,
+                payer,
+                payAttempt[bookingId][payer]
+            )
         );
     }
 
     /// @notice The nonce the organiser signs to cover the rest while `paidSeats` seats are paid.
     function coverNonce(uint256 bookingId, uint8 paidSeats) public view returns (bytes32) {
-        return keccak256(abi.encode("FullHouse.cover", block.chainid, address(this), bookingId, paidSeats));
+        return keccak256(
+            abi.encode("FullHouse.cover", block.chainid, address(this), bookingId, _bookings[bookingId].bookingHash, paidSeats)
+        );
     }
 
     /// @notice The nonce a debtor signs to settle what they currently owe on `bookingId`.
     function iouNonce(uint256 bookingId, address debtor) public view returns (bytes32) {
         return keccak256(
-            abi.encode("FullHouse.iou", block.chainid, address(this), bookingId, debtor, iouAssigned[bookingId][debtor])
+            abi.encode(
+                "FullHouse.iou",
+                block.chainid,
+                address(this),
+                bookingId,
+                _bookings[bookingId].bookingHash,
+                debtor,
+                iouAssigned[bookingId][debtor]
+            )
         );
     }
 
@@ -505,7 +560,7 @@ contract FullHouse is ReentrancyGuard, EIP712, Nonces {
 
     function _confirm(uint256 bookingId, Booking storage b) private {
         b.status = Status.Confirmed;
-        address payout = _venues[b.venueId].payout;
+        address payout = b.payout;
         uint256 amount = uint256(b.seats) * b.seatPrice;
         emit BookingConfirmed(bookingId, payout, amount);
         token.safeTransfer(payout, amount);
