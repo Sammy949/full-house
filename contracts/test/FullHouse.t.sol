@@ -7,6 +7,8 @@ import {FullHouse} from "../src/FullHouse.sol";
 import {MockUSD8} from "../src/mocks/MockUSD8.sol";
 import {BlacklistUSD8} from "./mocks/BlacklistUSD8.sol";
 import {Signing} from "./Signing.sol";
+import {MockSmartAccount} from "./mocks/MockSmartAccount.sol";
+import {Nonces} from "@openzeppelin/contracts/utils/Nonces.sol";
 
 /// @dev Shared setup and signing helpers. Every payer signs exactly what a wallet would sign.
 abstract contract FullHouseBase is Test {
@@ -609,5 +611,243 @@ contract FullHouseBackstopTest is FullHouseBase {
         a.from = friends[0];
         vm.expectRevert(MockUSD8.InvalidSignature.selector);
         fh.settleIou(id, a);
+    }
+}
+
+contract FullHouseActionTest is FullHouseBase {
+    // -------- helpers
+
+    function _action(FullHouse.ActionKind kind, uint256 id, address signer, address debtor, uint8 seats)
+        internal
+        view
+        returns (FullHouse.Action memory)
+    {
+        return FullHouse.Action({
+            kind: kind,
+            bookingId: id,
+            signer: signer,
+            debtor: debtor,
+            seats: seats,
+            nonce: fh.nonces(signer),
+            deadline: block.timestamp + 10 minutes
+        });
+    }
+
+    /// Signs the way a wallet's eth_signTypedData_v4 does: EIP-712 over the "FullHouse"/"1" domain.
+    function _sign(uint256 key, FullHouse.Action memory act) internal view returns (bytes memory) {
+        bytes32 structHash = keccak256(
+            abi.encode(
+                fh.ACTION_TYPEHASH(), act.kind, act.bookingId, act.signer, act.debtor, act.seats, act.nonce, act.deadline
+            )
+        );
+        (uint8 v, bytes32 r, bytes32 s) =
+            vm.sign(key, keccak256(abi.encodePacked("\x19\x01", fh.DOMAIN_SEPARATOR(), structHash)));
+        return abi.encodePacked(r, s, v);
+    }
+
+    function _cancelSeatSigned(uint256 id, uint256 i) internal returns (FullHouse.Action memory act, bytes memory sig) {
+        act = _action(FullHouse.ActionKind.CancelSeat, id, friends[i], address(0), 0);
+        sig = _sign(friendKeys[i], act);
+        vm.prank(relayer);
+        fh.executeAction(act, sig);
+    }
+
+    function _cover(uint256 id) internal {
+        FullHouse.Booking memory b = fh.getBooking(id);
+        uint256 amount = uint256(b.seats - b.paidSeats) * b.seatPrice;
+        fh.coverRemaining(id, _auth(orgKey, amount, fh.coverNonce(id, b.paidSeats)));
+    }
+
+    // -------- happy paths: nobody below holds any gas token
+
+    function test_action_domainMatchesWhatWalletsSign() public view {
+        bytes32 expected = keccak256(
+            abi.encode(
+                keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
+                keccak256("FullHouse"),
+                keccak256("1"),
+                block.chainid,
+                address(fh)
+            )
+        );
+        assertEq(fh.DOMAIN_SEPARATOR(), expected);
+        FullHouse.Action memory act = _action(FullHouse.ActionKind.CancelSeat, 1, friends[0], address(0), 0);
+        bytes32 structHash = keccak256(
+            abi.encode(fh.ACTION_TYPEHASH(), act.kind, act.bookingId, act.signer, act.debtor, act.seats, act.nonce, act.deadline)
+        );
+        assertEq(fh.actionDigest(act), keccak256(abi.encodePacked("\x19\x01", expected, structHash)));
+    }
+
+    function test_action_gaslessCancelSeat() public {
+        uint256 id = _create(3);
+        _pay(id, 0);
+        vm.deal(friends[0], 0);
+
+        vm.expectEmit(true, true, true, true, address(fh));
+        emit FullHouse.ActionExecuted(friends[0], FullHouse.ActionKind.CancelSeat, id, 0);
+        _cancelSeatSigned(id, 0);
+
+        assertEq(token.balanceOf(friends[0]), 100e6, "money back without gas");
+        assertEq(friends[0].balance, 0);
+        assertEq(fh.seatsHeld(id, friends[0]), 0);
+        assertEq(fh.nonces(friends[0]), 1);
+        _pay(id, 0); // and can rejoin with a fresh seat signature
+        assertEq(fh.seatsHeld(id, friends[0]), 1);
+    }
+
+    function test_action_gaslessCancelBooking() public {
+        uint256 id = _create(4);
+        _pay(id, 0);
+        _pay(id, 1);
+        vm.deal(org, 0);
+        FullHouse.Action memory act = _action(FullHouse.ActionKind.CancelBooking, id, org, address(0), 0);
+        vm.prank(relayer);
+        fh.executeAction(act, _sign(orgKey, act));
+        assertEq(uint8(_status(id)), uint8(FullHouse.Status.Cancelled));
+        assertEq(token.balanceOf(org), 1_000e6);
+        assertEq(token.balanceOf(friends[0]), 100e6);
+        assertEq(token.balanceOf(friends[1]), 100e6);
+        assertEq(token.balanceOf(address(fh)), 0);
+    }
+
+    function test_action_gaslessAssignIou() public {
+        uint256 id = _create(3);
+        _cover(id);
+        FullHouse.Action memory act = _action(FullHouse.ActionKind.AssignIou, id, org, friends[2], 2);
+        vm.prank(relayer);
+        fh.executeAction(act, _sign(orgKey, act));
+        assertEq(fh.iou(id, friends[2]), 2 * uint256(PRICE));
+        assertEq(fh.getBooking(id).iouSeats, 2);
+    }
+
+    // -------- the five required rejections
+
+    function test_action_replayOfUsedActionFails() public {
+        uint256 id = _create(3);
+        _pay(id, 0);
+        (FullHouse.Action memory act, bytes memory sig) = _cancelSeatSigned(id, 0);
+        _pay(id, 0); // rejoins; replaying the old cancel must not kick them out again
+        vm.expectRevert(abi.encodeWithSelector(Nonces.InvalidAccountNonce.selector, friends[0], 1));
+        fh.executeAction(act, sig);
+        assertEq(fh.seatsHeld(id, friends[0]), 1);
+    }
+
+    /// A relayer that bumps the nonce field to the signer's next nonce must not get a second use out of a
+    /// signature: the nonce is part of what was signed.
+    function test_action_replayWithBumpedNonceFails() public {
+        uint256 id = _create(3);
+        _pay(id, 0);
+        (FullHouse.Action memory act, bytes memory sig) = _cancelSeatSigned(id, 0);
+        _pay(id, 0); // rejoins
+        act.nonce = fh.nonces(friends[0]); // 1: the nonce the contract would accept next
+        vm.expectRevert(FullHouse.BadActionSignature.selector);
+        fh.executeAction(act, sig);
+        assertEq(fh.seatsHeld(id, friends[0]), 1);
+    }
+
+    function test_action_wrongSignerFails() public {
+        uint256 id = _create(3);
+        _pay(id, 0);
+        FullHouse.Action memory act = _action(FullHouse.ActionKind.CancelSeat, id, friends[0], address(0), 0);
+        bytes memory sig = _sign(friendKeys[1], act); // friend 1 signs friend 0's cancel
+        vm.expectRevert(FullHouse.BadActionSignature.selector);
+        fh.executeAction(act, sig);
+        assertEq(fh.seatsHeld(id, friends[0]), 1);
+    }
+
+    function test_action_tamperedFieldsFail() public {
+        uint256 a = _createWith(3, PRICE, "a");
+        uint256 b = _createWith(3, PRICE, "b");
+        _pay(a, 0);
+        _pay(b, 0);
+        FullHouse.Action memory act = _action(FullHouse.ActionKind.CancelSeat, a, friends[0], address(0), 0);
+        bytes memory sig = _sign(friendKeys[0], act);
+        act.bookingId = b; // relayer points the signature at another booking
+        vm.expectRevert(FullHouse.BadActionSignature.selector);
+        fh.executeAction(act, sig);
+    }
+
+    function test_action_expiredDeadlineFails() public {
+        uint256 id = _create(3);
+        _pay(id, 0);
+        FullHouse.Action memory act = _action(FullHouse.ActionKind.CancelSeat, id, friends[0], address(0), 0);
+        bytes memory sig = _sign(friendKeys[0], act);
+        vm.warp(act.deadline);
+        fh.executeAction(act, sig); // valid up to and including the deadline second
+        uint256 id2 = _createWith(3, PRICE, "two");
+        _pay(id2, 0);
+        FullHouse.Action memory late = _action(FullHouse.ActionKind.CancelSeat, id2, friends[0], address(0), 0);
+        bytes memory lateSig = _sign(friendKeys[0], late);
+        vm.warp(late.deadline + 1);
+        vm.expectRevert(FullHouse.ActionExpired.selector);
+        fh.executeAction(late, lateSig);
+    }
+
+    function test_action_cancelBookingByNonOrganiserFails() public {
+        uint256 id = _create(3);
+        _pay(id, 0);
+        FullHouse.Action memory act = _action(FullHouse.ActionKind.CancelBooking, id, friends[0], address(0), 0);
+        bytes memory sig = _sign(friendKeys[0], act); // a valid signature, from the wrong person
+        vm.expectRevert(FullHouse.NotOrganiser.selector);
+        fh.executeAction(act, sig);
+        assertEq(uint8(_status(id)), uint8(FullHouse.Status.Open));
+        assertEq(fh.nonces(friends[0]), 0, "failed action does not burn the nonce");
+    }
+
+    function test_action_cancelAfterConfirmationFails() public {
+        uint256 id = _create(3);
+        _pay(id, 0);
+        FullHouse.Action memory seatAct = _action(FullHouse.ActionKind.CancelSeat, id, friends[0], address(0), 0);
+        bytes memory seatSig = _sign(friendKeys[0], seatAct);
+        FullHouse.Action memory bookAct = _action(FullHouse.ActionKind.CancelBooking, id, org, address(0), 0);
+        bytes memory bookSig = _sign(orgKey, bookAct);
+        _pay(id, 1); // confirms; venue is paid
+        vm.expectRevert(FullHouse.NotOpen.selector);
+        fh.executeAction(seatAct, seatSig);
+        vm.expectRevert(FullHouse.NotOpen.selector);
+        fh.executeAction(bookAct, bookSig);
+        assertEq(token.balanceOf(payout), 3 * uint256(PRICE));
+    }
+
+    // -------- nonce ordering, params, smart accounts
+
+    function test_action_newerActionInvalidatesOlderUnusedOne() public {
+        uint256 id = _create(3);
+        _pay(id, 0);
+        FullHouse.Action memory older = _action(FullHouse.ActionKind.CancelSeat, id, friends[0], address(0), 0);
+        bytes memory olderSig = _sign(friendKeys[0], older);
+        uint256 other = _createWith(3, PRICE, "other");
+        _pay(other, 0);
+        // a second action signed with the same nonce, used first
+        FullHouse.Action memory newer = _action(FullHouse.ActionKind.CancelSeat, other, friends[0], address(0), 0);
+        fh.executeAction(newer, _sign(friendKeys[0], newer));
+        vm.expectRevert(abi.encodeWithSelector(Nonces.InvalidAccountNonce.selector, friends[0], 1));
+        fh.executeAction(older, olderSig);
+    }
+
+    function test_action_cancelKindsRejectIouFields() public {
+        uint256 id = _create(3);
+        _pay(id, 0);
+        FullHouse.Action memory act = _action(FullHouse.ActionKind.CancelSeat, id, friends[0], friends[1], 0);
+        bytes memory sig = _sign(friendKeys[0], act);
+        vm.expectRevert(FullHouse.BadActionParams.selector);
+        fh.executeAction(act, sig);
+        act = _action(FullHouse.ActionKind.CancelBooking, id, org, address(0), 1);
+        sig = _sign(orgKey, act);
+        vm.expectRevert(FullHouse.BadActionParams.selector);
+        fh.executeAction(act, sig);
+    }
+
+    /// EIP-1271: a smart account's approval gets past the signature check (and then hits the booking rules,
+    /// since this account never paid a seat). A disapproved digest is rejected.
+    function test_action_smartAccountSignerUsesEip1271() public {
+        uint256 id = _create(3);
+        MockSmartAccount wallet = new MockSmartAccount();
+        FullHouse.Action memory act = _action(FullHouse.ActionKind.CancelSeat, id, address(wallet), address(0), 0);
+        vm.expectRevert(FullHouse.BadActionSignature.selector);
+        fh.executeAction(act, "");
+        wallet.approve(fh.actionDigest(act));
+        vm.expectRevert(FullHouse.NothingToCancel.selector);
+        fh.executeAction(act, "");
     }
 }

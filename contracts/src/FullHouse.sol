@@ -4,6 +4,9 @@ pragma solidity ^0.8.26;
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
+import {SignatureChecker} from "@openzeppelin/contracts/utils/cryptography/SignatureChecker.sol";
+import {Nonces} from "@openzeppelin/contracts/utils/Nonces.sol";
 
 /// @notice EIP-3009 (USDC-style) signed transfers. tUSD8 on Aevum implements this.
 interface IERC3009 {
@@ -28,7 +31,7 @@ interface IERC3009 {
 ///      payer, with a nonce that this contract derives from what the payer agreed to. A relayer can submit
 ///      a signature but cannot redirect it to another booking, another price or another venue.
 ///      No owner, no admin, no upgrade, no pause. The token is immutable.
-contract FullHouse is ReentrancyGuard {
+contract FullHouse is ReentrancyGuard, EIP712, Nonces {
     using SafeERC20 for IERC20;
 
     // ------------------------------------------------------------------ types
@@ -73,6 +76,31 @@ contract FullHouse is ReentrancyGuard {
         bytes32 r;
         bytes32 s;
     }
+
+    /// @notice What can be done with a signed Action instead of a transaction from the signer.
+    enum ActionKind {
+        CancelSeat,
+        CancelBooking,
+        AssignIou
+    }
+
+    /// @notice An EIP-712 message signed by a payer or organiser, submitted by anyone (usually the relayer),
+    ///         so people with no gas token can still take their money back or tag who owes them.
+    /// @dev `debtor` and `seats` are only used by AssignIou and must be zero otherwise. `nonce` is the
+    ///      signer's next sequential nonce (`nonces(signer)`); using it invalidates every older signed action.
+    struct Action {
+        ActionKind kind;
+        uint256 bookingId;
+        address signer;
+        address debtor;
+        uint8 seats;
+        uint256 nonce;
+        uint256 deadline;
+    }
+
+    bytes32 public constant ACTION_TYPEHASH = keccak256(
+        "Action(uint8 kind,uint256 bookingId,address signer,address debtor,uint8 seats,uint256 nonce,uint256 deadline)"
+    );
 
     // ------------------------------------------------------------------ constants
 
@@ -123,6 +151,7 @@ contract FullHouse is ReentrancyGuard {
     event RefundClaimed(address indexed account, uint256 amount);
     event BackstopCovered(uint256 indexed bookingId, address indexed organiser, uint8 seats, uint256 amount);
     event IouRecorded(uint256 indexed bookingId, address indexed debtor, uint8 seats, uint256 amount);
+    event ActionExecuted(address indexed signer, ActionKind indexed kind, uint256 indexed bookingId, uint256 nonce);
     event IouSettled(uint256 indexed bookingId, address indexed debtor, address indexed organiser, uint256 amount);
 
     // ------------------------------------------------------------------ errors
@@ -150,8 +179,11 @@ contract FullHouse is ReentrancyGuard {
     error BadDebtor();
     error NoIou();
     error NothingToClaim();
+    error ActionExpired();
+    error BadActionSignature();
+    error BadActionParams();
 
-    constructor(IERC20 token_) {
+    constructor(IERC20 token_) EIP712("FullHouse", "1") {
         if (address(token_) == address(0)) revert ZeroAddress();
         token = token_;
     }
@@ -252,31 +284,12 @@ contract FullHouse is ReentrancyGuard {
 
     /// @notice A payer takes their share back before the booking is full. Their seat reopens.
     function cancelSeat(uint256 bookingId) external nonReentrant {
-        Booking storage b = _bookings[bookingId];
-        if (b.status != Status.Open) revert NotOpen();
-        if (msg.sender == b.organiser) revert OrganiserMustCancelBooking();
-        uint8 held = seatsHeld[bookingId][msg.sender];
-        if (held == 0) revert NothingToCancel();
-
-        seatsHeld[bookingId][msg.sender] = 0;
-        b.paidSeats -= held;
-        payAttempt[bookingId][msg.sender]++;
-        _removePayer(bookingId, msg.sender);
-        emit SeatCancelled(bookingId, msg.sender, b.paidSeats);
-
-        uint256 amount = uint256(held) * b.seatPrice;
-        emit Refunded(bookingId, msg.sender, amount);
-        token.safeTransfer(msg.sender, amount);
+        _cancelSeat(bookingId, msg.sender);
     }
 
     /// @notice The organiser calls the booking off before it is full. Everyone is refunded.
     function cancelBooking(uint256 bookingId) external nonReentrant {
-        Booking storage b = _bookings[bookingId];
-        if (b.status != Status.Open) revert NotOpen();
-        if (msg.sender != b.organiser) revert NotOrganiser();
-        b.status = Status.Cancelled;
-        emit BookingCancelled(bookingId);
-        _refundAll(bookingId, b);
+        _cancelBooking(bookingId, msg.sender);
     }
 
     /// @notice After the deadline, anyone can close an unfilled booking. Everyone is refunded.
@@ -316,18 +329,8 @@ contract FullHouse is ReentrancyGuard {
 
     /// @notice After covering, the organiser records who owes them for which seats. This is a record,
     ///         not enforceable debt: the debtor settles it voluntarily with settleIou.
-    function assignIou(uint256 bookingId, address debtor, uint8 seatsCount) external {
-        Booking storage b = _bookings[bookingId];
-        if (msg.sender != b.organiser) revert NotOrganiser();
-        if (b.backstopSeats == 0) revert NotBackstopped();
-        if (debtor == address(0) || debtor == b.organiser) revert BadDebtor();
-        if (seatsCount == 0 || uint256(b.iouSeats) + seatsCount > b.backstopSeats) revert TooManyIouSeats();
-
-        b.iouSeats += seatsCount;
-        uint256 amount = uint256(seatsCount) * b.seatPrice;
-        iou[bookingId][debtor] += amount;
-        iouAssigned[bookingId][debtor] += amount;
-        emit IouRecorded(bookingId, debtor, seatsCount, amount);
+    function assignIou(uint256 bookingId, address debtor, uint8 seatsCount) external nonReentrant {
+        _assignIou(bookingId, msg.sender, debtor, seatsCount);
     }
 
     /// @notice The debtor pays what they owe the organiser, gaslessly. Clears the IOU in full.
@@ -343,6 +346,41 @@ contract FullHouse is ReentrancyGuard {
         emit IouSettled(bookingId, a.from, b.organiser, amount);
         _pull(a, amount, nonce);
         token.safeTransfer(b.organiser, amount);
+    }
+
+    // ================================================================== signed actions
+
+    /// @notice Run cancelSeat, cancelBooking or assignIou on behalf of `act.signer`, who signed `act` (EIP-712).
+    ///         Anyone may submit it. The signer's checks are exactly those of the direct call.
+    /// @dev Signature checked with SignatureChecker, so EIP-1271 smart accounts can sign too.
+    function executeAction(Action calldata act, bytes calldata signature) external nonReentrant {
+        if (block.timestamp > act.deadline) revert ActionExpired();
+        if (act.kind != ActionKind.AssignIou && (act.debtor != address(0) || act.seats != 0)) revert BadActionParams();
+        if (!SignatureChecker.isValidSignatureNow(act.signer, actionDigest(act), signature)) {
+            revert BadActionSignature();
+        }
+        _useCheckedNonce(act.signer, act.nonce);
+        emit ActionExecuted(act.signer, act.kind, act.bookingId, act.nonce);
+
+        if (act.kind == ActionKind.CancelSeat) _cancelSeat(act.bookingId, act.signer);
+        else if (act.kind == ActionKind.CancelBooking) _cancelBooking(act.bookingId, act.signer);
+        else _assignIou(act.bookingId, act.signer, act.debtor, act.seats);
+    }
+
+    /// @notice The EIP-712 digest a wallet signs for `act` (domain: name "FullHouse", version "1").
+    function actionDigest(Action calldata act) public view returns (bytes32) {
+        return _hashTypedDataV4(
+            keccak256(
+                abi.encode(
+                    ACTION_TYPEHASH, act.kind, act.bookingId, act.signer, act.debtor, act.seats, act.nonce, act.deadline
+                )
+            )
+        );
+    }
+
+    // solhint-disable-next-line func-name-mixedcase
+    function DOMAIN_SEPARATOR() external view returns (bytes32) {
+        return _domainSeparatorV4();
     }
 
     // ================================================================== refund fallback
@@ -422,6 +460,47 @@ contract FullHouse is ReentrancyGuard {
         IERC3009(address(token)).receiveWithAuthorization(
             a.from, address(this), value, a.validAfter, a.validBefore, nonce, a.v, a.r, a.s
         );
+    }
+
+    function _cancelSeat(uint256 bookingId, address payer) private {
+        Booking storage b = _bookings[bookingId];
+        if (b.status != Status.Open) revert NotOpen();
+        if (payer == b.organiser) revert OrganiserMustCancelBooking();
+        uint8 held = seatsHeld[bookingId][payer];
+        if (held == 0) revert NothingToCancel();
+
+        seatsHeld[bookingId][payer] = 0;
+        b.paidSeats -= held;
+        payAttempt[bookingId][payer]++;
+        _removePayer(bookingId, payer);
+        emit SeatCancelled(bookingId, payer, b.paidSeats);
+
+        uint256 amount = uint256(held) * b.seatPrice;
+        emit Refunded(bookingId, payer, amount);
+        token.safeTransfer(payer, amount);
+    }
+
+    function _cancelBooking(uint256 bookingId, address caller) private {
+        Booking storage b = _bookings[bookingId];
+        if (b.status != Status.Open) revert NotOpen();
+        if (caller != b.organiser) revert NotOrganiser();
+        b.status = Status.Cancelled;
+        emit BookingCancelled(bookingId);
+        _refundAll(bookingId, b);
+    }
+
+    function _assignIou(uint256 bookingId, address caller, address debtor, uint8 seatsCount) private {
+        Booking storage b = _bookings[bookingId];
+        if (caller != b.organiser) revert NotOrganiser();
+        if (b.backstopSeats == 0) revert NotBackstopped();
+        if (debtor == address(0) || debtor == b.organiser) revert BadDebtor();
+        if (seatsCount == 0 || uint256(b.iouSeats) + seatsCount > b.backstopSeats) revert TooManyIouSeats();
+
+        b.iouSeats += seatsCount;
+        uint256 amount = uint256(seatsCount) * b.seatPrice;
+        iou[bookingId][debtor] += amount;
+        iouAssigned[bookingId][debtor] += amount;
+        emit IouRecorded(bookingId, debtor, seatsCount, amount);
     }
 
     function _confirm(uint256 bookingId, Booking storage b) private {
