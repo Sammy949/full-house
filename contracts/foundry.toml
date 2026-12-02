@@ -19,3 +19,15 @@ local = "http://127.0.0.1:8545"
 
 [fmt]
 line_length = 110
+
+# Invariant fuzzing (test/invariant). Default is quick enough for every `forge test`;
+# run the deep profile before a deploy: FOUNDRY_PROFILE=deep forge test --match-path 'test/invariant/*'
+[profile.default.invariant]
+runs = 64
+depth = 60
+fail_on_revert = false
+
+[profile.deep.invariant]
+runs = 1000
+depth = 100
+fail_on_revert = false
