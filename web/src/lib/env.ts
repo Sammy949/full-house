@@ -1,5 +1,6 @@
 import { isAddress, type Address, type Chain } from "viem";
 import { aevumFork, aevumTestnet, localAnvil } from "@aevum-kit/aevum";
+import { FULLHOUSE_AEVUM } from "@full-house/fullhouse";
 
 export type NetworkKey = "aevum" | "fork" | "local";
 
@@ -10,6 +11,8 @@ export interface Network {
   chain: Chain;
   /** Your Checkout on this network, if you deployed one. */
   checkout?: Address;
+  /** FullHouse on this network. Aevum and `make fork` default to the live deployment. */
+  fullHouse?: Address;
   /** Only scan events from this block onward on the Activity page. */
   deployBlock?: bigint;
   /** Explorer links only make sense on the real testnet. */
@@ -26,6 +29,7 @@ const all: Record<NetworkKey, Network> = {
     label: "Aevum testnet",
     chain: aevumTestnet,
     checkout: address(process.env.NEXT_PUBLIC_CHECKOUT_AEVUM),
+    fullHouse: address(process.env.NEXT_PUBLIC_FULLHOUSE_AEVUM) ?? FULLHOUSE_AEVUM.address,
     deployBlock: block(process.env.NEXT_PUBLIC_DEPLOY_BLOCK_AEVUM),
     hasExplorer: true,
   },
@@ -34,6 +38,7 @@ const all: Record<NetworkKey, Network> = {
     label: "Local fork",
     chain: aevumFork,
     checkout: address(process.env.NEXT_PUBLIC_CHECKOUT_FORK),
+    fullHouse: address(process.env.NEXT_PUBLIC_FULLHOUSE_FORK) ?? FULLHOUSE_AEVUM.address,
     deployBlock: block(process.env.NEXT_PUBLIC_DEPLOY_BLOCK_FORK),
     hasExplorer: false,
   },
@@ -42,6 +47,7 @@ const all: Record<NetworkKey, Network> = {
     label: "Local anvil",
     chain: localAnvil,
     checkout: address(process.env.NEXT_PUBLIC_CHECKOUT_LOCAL),
+    fullHouse: address(process.env.NEXT_PUBLIC_FULLHOUSE_LOCAL),
     deployBlock: undefined,
     hasExplorer: false,
   },

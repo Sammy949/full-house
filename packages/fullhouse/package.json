@@ -1,0 +1,24 @@
+{
+  "name": "@full-house/fullhouse",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "FullHouse ABI, deployment addresses, EIP-712 typed-data builders and nonce helpers: everything a tUSD8 app needs to add group booking.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@aevum-kit/aevum": "workspace:*"
+  },
+  "peerDependencies": {
+    "viem": "^2.57.0"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "viem": "2.57.12"
+  }
+}

@@ -8,10 +8,14 @@
     "check-setup": "tsx --env-file-if-exists=.env src/check-setup.ts",
     "pay-gasless": "tsx --env-file-if-exists=.env src/pay-gasless.ts",
     "read-payments": "tsx --env-file-if-exists=.env src/read-payments.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "relay-smoke": "tsx --env-file-if-exists=.env src/relay-smoke.ts",
+    "book-live": "tsx --env-file-if-exists=.env src/book-live.ts",
+    "fault-proxy": "tsx src/fault-proxy.ts"
   },
   "dependencies": {
     "@aevum-kit/aevum": "workspace:*",
+    "@full-house/fullhouse": "workspace:*",
     "viem": "2.57.12"
   },
   "devDependencies": {
