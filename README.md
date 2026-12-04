@@ -19,6 +19,21 @@ work. The kit's chain config, EIP-3009 helpers, chunked log reader, relayer rout
 reused with credit. For the kit's setup commands (`make fork`, `make deal`, `make test-fork`, …) see its
 [README](https://github.com/qday-io/aevum-starter-kit/blob/e87bcff10fbaffcc920df658b2fdf79b4586b277/README.md).
 
+## Troubleshooting
+
+**RPC calls time out under Node, but `curl` to the same RPC works.** Your machine probably has no IPv6 route. Node
+tries IPv6 and IPv4 in parallel and gives each address only 250 ms, which a slow connection to the testnet RPC can
+miss (`ETIMEDOUT` and `ENETUNREACH` errors). Give it longer, on both the app and the scripts:
+
+```sh
+export NODE_OPTIONS=--network-family-autoselection-attempt-timeout=3000
+pnpm dev                     # the app and its relayer
+pnpm example book-live       # in another shell, with the same export
+```
+
+This happened during the live run for PROOF §3. The booking opened and then the next call timed out.
+`BOOKING_ID=<id> FLOW=backstop pnpm example book-live` resumed it.
+
 ## License
 
 MIT. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
