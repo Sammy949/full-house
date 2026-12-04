@@ -71,6 +71,23 @@ relayer calls `expire` (anyone may), and both payers are refunded in that transa
 | Expire + refunds | [`0x8e9917adc7ef4019ff48150a1db5210aeef024548eeafde2038c4e226f6897c2`](https://explorer-test.qday.info/tx/0x8e9917adc7ef4019ff48150a1db5210aeef024548eeafde2038c4e226f6897c2) (block 4796521) |
 | Token movements in the expire tx | FullHouse → organiser 0.1, FullHouse → friend 0.1. FullHouse holds 0 tUSD8 afterwards |
 
-## 3. Backstop + IOU settled
+## 3. Backstop + IOU settled (2026-12-04)
 
-_To come._
+A 2-seat booking at venue 1 (backstop allowed). The friend doesn't pay, so the organiser covers the missing seat:
+the booking confirms and the venue is paid in that transaction. The organiser then tags the friend with a 0.1
+tUSD8 IOU (an EIP-712 signed action), and the friend settles it straight to the organiser. All four transactions
+were sent by the relayer (`0x25D8…41D5`); the organiser and the friend still have 0 tQDAY and nonce 0. Run with
+`FLOW=backstop pnpm example book-live`; the run was resumed with `BOOKING_ID=3` after an RPC timeout that struck
+after the open.
+
+| | |
+|---|---|
+| Booking | #3, venue 1 "The Corner Table", 2 seats × 0.1 tUSD8, final status Confirmed |
+| Open + organiser's seat | [`0xcd2a4e2d1426633f82b40ccc5fa40f4bb67cdd22e8e2a99c40766dd73010a8e3`](https://explorer-test.qday.info/tx/0xcd2a4e2d1426633f82b40ccc5fa40f4bb67cdd22e8e2a99c40766dd73010a8e3) (block 4892009) |
+| Organiser covers + venue paid | [`0x4f713676a3b31e81520622271c445b70fc9e0e729e61ff6b17225e46dc7e9ab3`](https://explorer-test.qday.info/tx/0x4f713676a3b31e81520622271c445b70fc9e0e729e61ff6b17225e46dc7e9ab3) (block 4892124) |
+| Tag friend (IOU, 1 seat) | [`0x4f641d65d0c269060e00990dbf563497be966eb3d3b36a0520484ab1e2b6f34e`](https://explorer-test.qday.info/tx/0x4f641d65d0c269060e00990dbf563497be966eb3d3b36a0520484ab1e2b6f34e) (block 4892141) |
+| Friend settles IOU | [`0xb6b6cc3280f5bba8327b3db83ce9ceb1be5b6795d4293a300ebe287e29fe6149`](https://explorer-test.qday.info/tx/0xb6b6cc3280f5bba8327b3db83ce9ceb1be5b6795d4293a300ebe287e29fe6149) (block 4892153) |
+| Token movements | open: organiser → FullHouse 0.1. Cover: organiser → FullHouse 0.1, then FullHouse → venue payout 0.2. Tag: none. Settle: friend → FullHouse 0.1, then FullHouse → organiser 0.1. `iou(3, friend)` is 0 afterwards |
+
+Net: the venue got 0.2, the organiser and the friend each paid 0.1, the same outcome as §1 even though the friend
+paid late.

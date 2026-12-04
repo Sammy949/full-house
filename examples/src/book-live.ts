@@ -4,6 +4,8 @@
  *   pnpm dev                                # the app, with RELAYER_PRIVATE_KEY in web/.env.local
  *   pnpm example book-live                  # FLOW=confirm: organiser + friend fill a 2-seat booking at venue 1
  *   FLOW=expire pnpm example book-live      # 3 seats at venue 2 (2 min hold), 2 paid, wait, expire: both refunded
+ *   FLOW=backstop pnpm example book-live    # 2 seats at venue 1, organiser covers the friend's seat, tags the
+ *                                           # friend with an IOU, friend settles it to the organiser
  *
  * Wallets (examples/.env): BUYER_KEY is the organiser, FRIEND_KEY the friend; neither needs any tQDAY.
  * If the friend has no tUSD8, the buyer first sends it 0.2 with a gasless EIP-3009 transferWithAuthorization,
@@ -12,11 +14,11 @@
 import { createWalletClient, formatUnits, http, keccak256, parseUnits, toHex, type Address, type Hex } from "viem";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { aevumTestnet, authorizationWindow, eip3009Abi, erc20Abi, tusd8Domain, TUSD8_ADDRESS, txUrl } from "@aevum-kit/aevum";
-import { BookingStatus, FULLHOUSE_AEVUM, fullHouseAbi, prepareCreate, prepareSeat, refFromText } from "@full-house/fullhouse";
+import { ActionKind, BookingStatus, FULLHOUSE_AEVUM, fullHouseAbi, prepareAction, prepareCover, prepareCreate, prepareSeat, prepareSettle, refFromText } from "@full-house/fullhouse";
 import { connect, requiredKey } from "./env";
 
 const RELAY = process.env.RELAY_URL ?? "http://localhost:3000/api/relay";
-const FLOW = process.env.FLOW === "expire" ? "expire" : "confirm";
+const FLOW = process.env.FLOW === "expire" || process.env.FLOW === "backstop" ? process.env.FLOW : "confirm";
 const PRICE = parseUnits(process.env.PRICE ?? "0.1", 6);
 const fh = FULLHOUSE_AEVUM.address;
 
@@ -70,18 +72,47 @@ console.log(`Friend    ${friend.address}: ${units(await balance(friend.address))
 const friendGasBefore = await gasState(friend.address);
 
 // ---- organiser opens the booking and pays their seat
-const venueId = FLOW === "confirm" ? 1n : 2n;
-const seats = FLOW === "confirm" ? 2 : 3;
-const ref = refFromText(FLOW === "confirm" ? "Table 4, Sat 8pm" : "Room B, Sun 3pm");
-const pc = await prepareCreate({ client, fullHouse: fh, organiser: organiser.address, venueId, seatPrice: PRICE, seats, ref });
-const created = await post({ call: "createBooking", venueId: `${venueId}`, seatPrice: `${PRICE}`, seats, ref, salt: pc.salt, auth: await auth(organiser, pc) });
-const id = BigInt(created.bookingId);
-console.log(`\nBooking #${id} opened at venue ${venueId} (${seats} seats × ${units(PRICE)}): ${link(created.hash)}`);
+const venueId = FLOW === "expire" ? 2n : 1n;
+const seats = FLOW === "expire" ? 3 : 2;
+const ref = refFromText({ confirm: "Table 4, Sat 8pm", expire: "Room B, Sun 3pm", backstop: "Table 7, Fri 9pm" }[FLOW]);
+// BOOKING_ID resumes a booking this script already opened (e.g. after an RPC timeout mid-run).
+let created: Record<string, any> | undefined, id: bigint;
+if (process.env.BOOKING_ID) {
+  id = BigInt(process.env.BOOKING_ID);
+  console.log(`\nResuming booking #${id}`);
+} else {
+  const pc = await prepareCreate({ client, fullHouse: fh, organiser: organiser.address, venueId, seatPrice: PRICE, seats, ref });
+  created = await post({ call: "createBooking", venueId: `${venueId}`, seatPrice: `${PRICE}`, seats, ref, salt: pc.salt, auth: await auth(organiser, pc) });
+  id = BigInt(created.bookingId);
+  console.log(`\nBooking #${id} opened at venue ${venueId} (${seats} seats × ${units(PRICE)}): ${link(created.hash)}`);
+}
 
-// ---- friend pays their seat
-const ps = await prepareSeat({ client, fullHouse: fh, bookingId: id, payer: friend.address });
-const paid = await post({ call: "paySeat", bookingId: `${id}`, auth: await auth(friend, ps) });
-console.log(`Friend paid seat 2${paid.confirmed ? ", booking CONFIRMED and venue paid in the same tx" : ""}: ${link(paid.hash)}`);
+let paid: Record<string, any> | undefined, covered: Record<string, any> | undefined;
+let tagged: Record<string, any> | undefined, settled: Record<string, any> | undefined;
+if (FLOW === "backstop") {
+  // ---- the friend hasn't paid: the organiser covers the missing seat, the booking confirms
+  const pv = await prepareCover({ client, fullHouse: fh, bookingId: id, organiser: organiser.address });
+  covered = await post({ call: "coverRemaining", bookingId: `${id}`, auth: await auth(organiser, pv) });
+  console.log(`Organiser covered ${units(pv.value)}, booking CONFIRMED and venue paid in the same tx: ${link(covered.hash)}`);
+
+  // ---- organiser tags the friend for that seat (signed action, gasless)
+  const pa = await prepareAction({ client, fullHouse: fh, kind: ActionKind.AssignIou, bookingId: id, signer: organiser.address, debtor: friend.address, seats: 1 });
+  const action = Object.fromEntries(Object.entries(pa.action).map(([k, v]) => [k, typeof v === "bigint" ? `${v}` : v]));
+  tagged = await post({ call: "executeAction", action, signature: await organiser.signTypedData(pa.typedData) });
+  const owed = await client.readContract({ address: fh, abi: fullHouseAbi, functionName: "iou", args: [id, friend.address] });
+  console.log(`Organiser tagged the friend, IOU ${units(owed)}: ${link(tagged.hash)}`);
+
+  // ---- friend settles straight to the organiser
+  const pt = await prepareSettle({ client, fullHouse: fh, bookingId: id, debtor: friend.address });
+  settled = await post({ call: "settleIou", bookingId: `${id}`, auth: await auth(friend, pt) });
+  const left = await client.readContract({ address: fh, abi: fullHouseAbi, functionName: "iou", args: [id, friend.address] });
+  console.log(`Friend settled ${units(pt.value)} to the organiser, IOU now ${units(left)}: ${link(settled.hash)}`);
+} else {
+  // ---- friend pays their seat
+  const ps = await prepareSeat({ client, fullHouse: fh, bookingId: id, payer: friend.address });
+  paid = await post({ call: "paySeat", bookingId: `${id}`, auth: await auth(friend, ps) });
+  console.log(`Friend paid seat 2${paid.confirmed ? ", booking CONFIRMED and venue paid in the same tx" : ""}: ${link(paid.hash)}`);
+}
 
 let expired: Record<string, any> | undefined;
 if (FLOW === "expire") {
@@ -105,6 +136,10 @@ console.log(`Organiser after: ${units(await balance(organiser.address))}; friend
 
 console.log("\n---- for docs/PROOF.md");
 console.log(`| Booking | #${id}, venue ${venueId}, ${seats} seats × ${units(PRICE)}, final status ${statusName} |`);
-console.log(`| Open + organiser's seat | [\`${created.hash}\`](${txUrl(created.hash)}) (block ${created.block}) |`);
-console.log(`| Friend's seat${paid.confirmed ? " + venue paid" : ""} | [\`${paid.hash}\`](${txUrl(paid.hash)}) (block ${paid.block}) |`);
-if (expired) console.log(`| Expire + refunds | [\`${expired.hash}\`](${txUrl(expired.hash)}) (block ${expired.block}) |`);
+const row = (label: string, r?: Record<string, any>) => r && console.log(`| ${label} | [\`${r.hash}\`](${txUrl(r.hash)}) (block ${r.block}) |`);
+row("Open + organiser's seat", created);
+row(`Friend's seat${paid?.confirmed ? " + venue paid" : ""}`, paid);
+row("Organiser covers + venue paid", covered);
+row("Tag friend (IOU)", tagged);
+row("Friend settles IOU", settled);
+row("Expire + refunds", expired);
