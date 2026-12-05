@@ -2,21 +2,12 @@
 
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useAccount } from "wagmi";
 import { networks, repoUrl } from "@/lib/env";
 import { GitHubIcon } from "./Icons";
 import { useNetwork } from "@/lib/network";
 
-const links = [
-  { href: "/", label: "Setup" },
-  { href: "/checkout", label: "Checkout" },
-  { href: "/activity", label: "Activity" },
-  { href: "/docs", label: "Docs" },
-];
-
 export function Header() {
-  const pathname = usePathname();
   const { isConnected, chainId } = useAccount();
   const { net, select, switchingTo, switchError } = useNetwork();
   const wrongNetwork = isConnected && chainId !== net.chain.id && !switchingTo;
@@ -27,18 +18,8 @@ export function Header() {
         <div className="shell">
           <Link href="/" className="brand">
             <span className="brand-mark" aria-hidden="true" />
-            <span className="brand-name">Aevum Starter Kit</span>
+            <span className="brand-name">Full House</span>
           </Link>
-          <nav className="nav" aria-label="Main">
-            {links.map((l) => {
-              const active = l.href === "/" ? pathname === "/" : pathname.startsWith(l.href);
-              return (
-                <Link key={l.href} href={l.href} aria-current={active ? "page" : undefined}>
-                  {l.label}
-                </Link>
-              );
-            })}
-          </nav>
           <div className="topbar-end">
             <a className="gh-link" href={repoUrl} target="_blank" rel="noreferrer" title="Source code on GitHub">
               <GitHubIcon />
