@@ -7,14 +7,15 @@ import { useState, type ReactNode } from "react";
 import { WagmiProvider } from "wagmi";
 import { NetworkProvider, useNetwork } from "@/lib/network";
 import { wagmiConfig } from "@/lib/wagmi";
+import { IdentityProvider } from "@/components/Identity";
 
-const theme = darkTheme({ accentColor: "#0257FF", borderRadius: "medium" });
+const theme = darkTheme({ accentColor: "#d4b27c", accentColorForeground: "#140c0e", borderRadius: "medium", fontStack: "system" });
 
 /** Connect the wallet straight to the network picked in the header, not always the first one. */
 function RainbowKit({ children }: { children: ReactNode }) {
   const { net } = useNetwork();
   return (
-    <RainbowKitProvider initialChain={net.chain} locale="en-US" theme={theme} appInfo={{ appName: "Aevum Starter Kit" }}>
+    <RainbowKitProvider initialChain={net.chain} locale="en-US" theme={theme} appInfo={{ appName: "Full House" }}>
       {children}
     </RainbowKitProvider>
   );
@@ -26,7 +27,9 @@ export function Providers({ children }: { children: ReactNode }) {
     <WagmiProvider config={wagmiConfig}>
       <QueryClientProvider client={queryClient}>
         <NetworkProvider>
-          <RainbowKit>{children}</RainbowKit>
+          <RainbowKit>
+            <IdentityProvider>{children}</IdentityProvider>
+          </RainbowKit>
         </NetworkProvider>
       </QueryClientProvider>
     </WagmiProvider>

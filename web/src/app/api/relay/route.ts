@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { defaultNetwork, networkByChainId, type Network } from "@/lib/env";
+import { clientIp } from "@/server/relay/ip";
 import { parseRelayRequest } from "@/server/relay/request";
-import { disabledMessage, missingIpTrust, policy, rateLimited, relay, relayerFor, relayerStatus, trustedIpHeader } from "@/server/relay/relayer";
+import { disabledMessage, missingIpTrust, policy, rateLimited, relay, relayerFor, relayerStatus } from "@/server/relay/relayer";
 
 /**
  * POST /api/relay: submit a signed FullHouse request and pay its gas. See src/server/relay/relayer.ts for the
@@ -10,20 +11,6 @@ import { disabledMessage, missingIpTrust, policy, rateLimited, relay, relayerFor
 export const runtime = "nodejs";
 
 const MAX_BODY_BYTES = 8 * 1024;
-
-/**
- * The caller's IP, for rate limits. Clients can write any X-Forwarded-For they like, and a bare `next start` passes
- * theirs through untouched, so in production the relayer only runs with TRUSTED_IP_HEADER set to a header the host
- * itself sets (Vercel: x-vercel-forwarded-for, Cloudflare: cf-connecting-ip, or X-Real-IP / X-Forwarded-For from a
- * proxy that OVERWRITES it). Without it (development only) this falls back to the last X-Forwarded-For entry.
- */
-function clientIp(req: Request): string {
-  const trusted = trustedIpHeader();
-  if (trusted) return req.headers.get(trusted)?.split(",")[0]?.trim() || "unknown";
-  const xff = req.headers.get("x-forwarded-for");
-  if (xff) return xff.split(",").at(-1)?.trim() || "unknown";
-  return req.headers.get("x-real-ip")?.trim() || "unknown";
-}
 
 /** The body as text, or undefined if it is larger than `max` bytes. Stops reading as soon as it passes the cap. */
 async function readCapped(req: Request, max: number): Promise<string | undefined> {
