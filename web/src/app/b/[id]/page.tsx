@@ -70,7 +70,11 @@ export default function BookingPage() {
   }
 
   const isOrganiser = !!b && isMe(b.organiser);
-  const loading = id !== undefined && !b && !q.isFetched && !q.isError;
+  // "No such booking" only when the chain answered (null). A failed read that is retrying resets to pending in
+  // TanStack Query, so "fetched, no data, no error" can still mean the RPC is down: errorUpdateCount remembers it.
+  const missing = id === undefined || q.data === null;
+  const failed = !b && !missing && (q.isError || q.errorUpdateCount > 0);
+  const loading = !b && !missing && !failed;
   const title = b ? b.ref || `Booking ${b.id}` : "Booking";
 
   return (
@@ -93,9 +97,9 @@ export default function BookingPage() {
           </>
         )}
 
-        {id === undefined || (q.isFetched && !b && !q.isError) ? (
+        {missing ? (
           <p className="notice">There's no booking with this number. Check the link you were sent.</p>
-        ) : q.isError && !b ? (
+        ) : failed ? (
           <p className="notice bad">Couldn't read the booking from the chain. It retries every few seconds.</p>
         ) : !b ? (
           <CardSkeleton />
@@ -183,8 +187,8 @@ function FriendView({ b, secondsLeft, busy, run, openConfirm, nameOf }: ViewProp
         <>
           <p className="notice">Your seat is paid. You'll be refunded if the booking doesn't fill.</p>
           <div className="center">
-            <button type="button" className="textlink" onClick={() => openConfirm("cancelSeat")}>
-              Can't make it? Cancel my seat
+            <button type="button" className="textlink" disabled={!!busy} onClick={() => openConfirm("cancelSeat")}>
+              {busy ?? "Can't make it? Cancel my seat"}
             </button>
           </div>
         </>
@@ -252,8 +256,8 @@ function OrganiserView({ b, secondsLeft, busy, run, openConfirm, nameOf }: ViewP
           <RefundEveryone b={b} busy={busy} run={run} />
         ) : (
           <>
-            <button type="button" className="primary" onClick={share}>
-              {copied ? "Link copied" : "Share the link"}
+            <button type="button" className="primary" disabled={!!busy} onClick={share}>
+              {busy ?? (copied ? "Link copied" : "Share the link")}
             </button>
             <p className="under">Everyone pays their own seat from the link. No gas needed.</p>
           </>
@@ -308,7 +312,7 @@ function OrganiserView({ b, secondsLeft, busy, run, openConfirm, nameOf }: ViewP
               {untagged > 0 && (
                 <button type="button" className="row row-btn" disabled={!!busy} onClick={() => openConfirm("tag")}>
                   <span className="who">
-                    <b>Tag a friend</b>
+                    <b>{busy ?? "Tag a friend"}</b>
                     <small>
                       {untagged} covered {untagged === 1 ? "seat" : "seats"} not tagged yet
                     </small>

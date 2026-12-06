@@ -41,7 +41,9 @@ export default function VenuePage() {
   const venue = useVenue(id);
   const v = venue.data;
   const name = v?.name ?? "Venue";
-  const loading = id !== undefined && venue.isLoading;
+  const missing = id === undefined || v === null;
+  const failed = !v && !missing && (venue.isError || venue.errorUpdateCount > 0);
+  const loading = !v && !missing && !failed;
 
   return (
     <PhoneStage title={`What ${name} sees`} lede="One link takes group bookings. Every seat is paid up front, and the venue is paid the moment the booking is full." tips={TIPS}>
@@ -70,11 +72,11 @@ export default function VenuePage() {
           </>
         )}
 
-        {id === undefined || (venue.isFetched && v === null) ? (
+        {missing ? (
           <p className="notice" style={{ marginTop: 18 }}>
             There's no venue with this number. Check the link.
           </p>
-        ) : venue.isError && !v ? (
+        ) : failed ? (
           <p className="notice bad" style={{ marginTop: 18 }}>
             Couldn't read the venue from the chain. It retries in a moment.
           </p>
