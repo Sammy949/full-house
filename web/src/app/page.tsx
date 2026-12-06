@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { left } from "@/components/Booking";
-import { SwitchButton, SwitchSheet, useIdentity } from "@/components/Identity";
-import { LogoMark } from "@/components/Logo";
+import { AppBar } from "@/components/AppBar";
+import { SwitchSheet, useIdentity } from "@/components/Identity";
 import { PhoneStage } from "@/components/Phone";
 import { useMyBookings, type BookingSummary } from "@/lib/reads";
 
@@ -26,18 +26,9 @@ function Home() {
   const now = Math.floor(Date.now() / 1000);
   return (
     <main className="app">
-      <div className="app-top">
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <LogoMark size={30} dither />
-          <h1 className="app-title" style={{ fontSize: 22 }}>
-            Full House
-          </h1>
-        </div>
-        <SwitchButton />
-      </div>
-      <p className="app-status" style={{ marginTop: 14, fontSize: 15, color: "var(--ink)" }}>
-        Everyone pays their own seat. The cinema is paid when it's a full house.
-      </p>
+      <AppBar />
+      <h1 className="app-title">Everyone pays their own seat.</h1>
+      <p className="app-status">The cinema is paid when it's a full house.</p>
 
       <Link href="/new" className="primary" style={{ display: "grid", placeItems: "center", textDecoration: "none" }}>
         Open a booking

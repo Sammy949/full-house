@@ -1,12 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { Address } from "viem";
 import { isAddress } from "viem";
 import { BookingCard, CardSkeleton, fmt } from "@/components/Booking";
-import { type ActResult, Sheet, SwitchButton, SwitchSheet, useIdentity } from "@/components/Identity";
+import { AppBar } from "@/components/AppBar";
+import { type ActResult, Sheet, SwitchSheet, useIdentity } from "@/components/Identity";
 import { PhoneStage } from "@/components/Phone";
 import type { Op } from "@/lib/ops";
 import { rememberTagged, useBooking, useSecondsLeft, type BookingView } from "@/lib/reads";
@@ -16,17 +16,6 @@ const TIPS = [
   "Nobody here holds gas. Full House's relayer sends every transaction; each payment is the payer's own signature.",
   "If the hold runs out before the last seat, anyone can refund everyone.",
 ];
-
-function Back() {
-  return (
-    <Link href="/" className="back">
-      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-      Your bookings
-    </Link>
-  );
-}
 
 function Result({ r, done }: { r: ActResult | null; done: string }) {
   if (!r) return null;
@@ -81,19 +70,28 @@ export default function BookingPage() {
   }
 
   const isOrganiser = !!b && isMe(b.organiser);
+  const loading = id !== undefined && !b && !q.isFetched && !q.isError;
   const title = b ? b.ref || `Booking ${b.id}` : "Booking";
 
   return (
     <PhoneStage title={title} lede="A group booking at the cinema. Everyone pays their own seat; the cinema is paid the moment the last one is in." tips={TIPS}>
       <main className="app">
-        <Back />
-        <div className="app-top">
-          <div>
-            <h1 className="app-title">{title}</h1>
-            {b && <StatusLine b={b} secondsLeft={secondsLeft} isOrganiser={isOrganiser} />}
+        <AppBar back />
+        {loading ? (
+          <div aria-hidden="true">
+            <h1 className="app-title">
+              <span className="skel-text">Screen 1, Fri 7pm</span>
+            </h1>
+            <p className="app-status">
+              <span className="skel-text">Open, 2 seats left</span>
+            </p>
           </div>
-          <SwitchButton />
-        </div>
+        ) : (
+          <>
+            <h1 className="app-title">{title}</h1>
+            {b ? <StatusLine b={b} secondsLeft={secondsLeft} isOrganiser={isOrganiser} /> : <p className="app-status">&nbsp;</p>}
+          </>
+        )}
 
         {id === undefined || (q.isFetched && !b && !q.isError) ? (
           <p className="notice">There's no booking with this number. Check the link you were sent.</p>
@@ -104,7 +102,6 @@ export default function BookingPage() {
         ) : (
           <>
             <BookingCard b={b} secondsLeft={secondsLeft} nameOf={nameOf} isMe={isMe} />
-            <div aria-live="polite">{result && <Result r={result.r} done={result.done} />}</div>
             {!me ? (
               <>
                 <button type="button" className="primary" onClick={() => setSheetOpen(true)}>
@@ -117,6 +114,9 @@ export default function BookingPage() {
             ) : (
               <FriendView b={b} secondsLeft={secondsLeft} busy={busy} run={run} openConfirm={setConfirm} nameOf={nameOf} />
             )}
+            <div className="result" aria-live="polite">
+              {result && <Result r={result.r} done={result.done} />}
+            </div>
           </>
         )}
       </main>

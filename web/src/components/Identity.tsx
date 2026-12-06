@@ -30,6 +30,8 @@ export interface ActResult {
 
 interface IdentityState {
   people: DemoPerson[];
+  /** False until /api/demo has answered, so the View-as list can hold its space. */
+  peopleReady: boolean;
   me: Me;
   choose: (key: string | "wallet") => void;
   act: (op: Op) => Promise<ActResult>;
@@ -51,6 +53,7 @@ export function IdentityProvider({ children }: { children: ReactNode }) {
   const { switchChainAsync } = useSwitchChain();
   const { openConnectModal } = useConnectModal();
   const [people, setPeople] = useState<DemoPerson[]>([]);
+  const [peopleReady, setPeopleReady] = useState(false);
   const [choice, setChoice] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
 
@@ -59,7 +62,8 @@ export function IdentityProvider({ children }: { children: ReactNode }) {
     fetch("/api/demo")
       .then((r) => r.json())
       .then((j) => setPeople(j.people ?? []))
-      .catch(() => setPeople([]));
+      .catch(() => setPeople([]))
+      .finally(() => setPeopleReady(true));
   }, []);
 
   const me: Me = useMemo(() => {
@@ -113,7 +117,7 @@ export function IdentityProvider({ children }: { children: ReactNode }) {
     [me, net, client, chainId, switchChainAsync, signTypedDataAsync],
   );
 
-  const value = useMemo(() => ({ people, me, choose, act, nameOf, isMe, sheetOpen, setSheetOpen }), [people, me, choose, act, nameOf, isMe, sheetOpen]);
+  const value = useMemo(() => ({ people, peopleReady, me, choose, act, nameOf, isMe, sheetOpen, setSheetOpen }), [people, peopleReady, me, choose, act, nameOf, isMe, sheetOpen]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
@@ -127,12 +131,14 @@ const ROLE: Record<string, string> = { nanret: "Organiser", musa: "Friend", ada:
 
 /** Desktop caption: who the phone is acting as. Same choices as the in-app Switch sheet. */
 export function ViewAs() {
-  const { people, me, choose } = useIdentity();
+  const { people, peopleReady, me, choose } = useIdentity();
   const { address, isConnected } = useAccount();
   return (
     <div className="viewas">
       <h2>View as</h2>
       <div className="viewas-list" role="radiogroup" aria-label="View as">
+        {/* Three rows held while the demo people load: the number this demo runs with. */}
+        {!peopleReady && [0, 1, 2].map((i) => <span key={i} className="viewas-item skel" aria-hidden="true" />)}
         {people.map((p) => (
           <button key={p.key} type="button" role="radio" aria-checked={me?.kind === "demo" && me.key === p.key} className="viewas-item" onClick={() => choose(p.key)}>
             {p.name}

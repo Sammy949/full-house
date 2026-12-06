@@ -1,12 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { parseUnits } from "viem";
 import { refFromText } from "@full-house/fullhouse";
 import { fmt } from "@/components/Booking";
-import { SwitchButton, SwitchSheet, useIdentity } from "@/components/Identity";
+import { AppBar } from "@/components/AppBar";
+import { SwitchSheet, useIdentity } from "@/components/Identity";
 import { PhoneStage } from "@/components/Phone";
 import { useVenues } from "@/lib/reads";
 
@@ -59,21 +59,18 @@ function NewBooking() {
 
   return (
     <main className="app">
-      <Link href="/" className="back">
-        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-        Your bookings
-      </Link>
-      <div className="app-top">
-        <h1 className="app-title">Open a booking</h1>
-        <SwitchButton />
-      </div>
+      <AppBar back />
+      <h1 className="app-title">Open a booking</h1>
 
       <div className="field">
         <span id="venue-label">Venue</span>
         {venues.isLoading ? (
-          <div className="skel" style={{ height: 60 }} />
+          // Three rows: the venues this deployment registers (see notes/deployment.md).
+          <div className="venues" aria-busy="true">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="skel" style={{ height: 64, borderRadius: 14 }} />
+            ))}
+          </div>
         ) : venues.isError ? (
           <p className="notice bad">Couldn't load the venues. It retries in a moment.</p>
         ) : (
@@ -118,11 +115,11 @@ function NewBooking() {
         {units && <small>{fmt(units * BigInt(seats))} tUSD8 for all {seats} seats</small>}
       </label>
 
-      <div aria-live="polite">{error && <p className="notice bad">{error}</p>}</div>
       <button type="button" className="primary" disabled={busy} onClick={open}>
         {busy ? (me?.kind === "wallet" ? "Confirm in your wallet…" : "Opening the booking…") : me ? `Open and pay my seat · ${units ? fmt(units) : "–"}` : "Choose who you are"}
       </button>
-      <p className="under">{venue ? `${venue.name} holds the seats for ${minutes(venue.holdWindow).replace(" hold", "")}. Unfilled, everyone is refunded.` : "No gas needed."}</p>
+      <p className="under" style={{ minHeight: "2lh" }}>{venue ? `${venue.name} holds the seats for ${minutes(venue.holdWindow).replace(" hold", "")}. Unfilled, everyone is refunded.` : "No gas needed."}</p>
+      <div className="result" aria-live="polite">{error && <p className="notice bad">{error}</p>}</div>
       <SwitchSheet />
     </main>
   );

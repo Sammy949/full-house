@@ -1,23 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Logo } from "./Logo";
 import { ViewAs } from "./Identity";
-
-/** iPhone 15-class screen in points, drawn at real size and scaled to fit the window. */
-const DEVICE = { w: 423, h: 882 };
-
-function useScale() {
-  const [scale, setScale] = useState(0.85);
-  useEffect(() => {
-    const fit = () => setScale(Math.max(0.55, Math.min(0.92, (window.innerHeight - 64) / DEVICE.h)));
-    fit();
-    window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
-  }, []);
-  return scale;
-}
 
 function StatusIcons() {
   return (
@@ -30,17 +16,18 @@ function StatusIcons() {
 
 /**
  * Desktop: a short caption and the "View as" switch beside a live phone running the app.
+ * The phone is sized in CSS (no JS), so it paints at its final size and never moves after hydration.
  * Phones (≤ 860px): the frame and caption dissolve (display: contents / none), so the app runs full screen.
  */
 export function PhoneStage({ title, lede, tips, children }: { title: string; lede: string; tips: string[]; children: ReactNode }) {
-  const scale = useScale();
   return (
     <div className="stage">
+      <div className="stage-row">
       <aside className="stage-aside">
         <Link href="/" className="brand" aria-label="Full House home">
           <Logo dither />
         </Link>
-        <h1>{title}</h1>
+        <h1 title={title}>{title}</h1>
         <p className="lede">{lede}</p>
         <ul className="tips">
           {tips.map((t) => (
@@ -49,8 +36,8 @@ export function PhoneStage({ title, lede, tips, children }: { title: string; led
         </ul>
         <ViewAs />
       </aside>
-      <div className="phone" style={{ width: DEVICE.w * scale, height: DEVICE.h * scale }}>
-        <div className="phone-device" style={{ transform: `scale(${scale})` }}>
+      <div className="phone">
+        <div className="phone-device">
           <span className="phone-button" style={{ left: -3, top: 150, height: 34, borderRadius: "2px 0 0 2px" }} />
           <span className="phone-button" style={{ left: -3, top: 212, height: 64, borderRadius: "2px 0 0 2px" }} />
           <span className="phone-button" style={{ left: -3, top: 290, height: 64, borderRadius: "2px 0 0 2px" }} />
@@ -71,6 +58,7 @@ export function PhoneStage({ title, lede, tips, children }: { title: string; led
             </div>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

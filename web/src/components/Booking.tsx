@@ -105,17 +105,29 @@ export function BookingCard({ b, secondsLeft, nameOf, isMe }: { b: BookingView; 
   );
 }
 
+/** The card's own layout with placeholder text, so it is exactly as tall as a 4-seat card (one seat row). */
 export function CardSkeleton() {
   return (
-    <div className="card" aria-busy="true" aria-label="Loading the booking">
-      <div className="skel" style={{ height: 16, width: "55%", marginTop: 8 }} />
-      <div style={{ display: "flex", gap: 14, margin: "20px 0 18px" }}>
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="skel" style={{ width: 38, height: 50 }} />
-        ))}
+    <section className="card loading" aria-busy="true" aria-label="Loading the booking">
+      <div className="card-top" aria-hidden="true">
+        <span className="skel-text">Sixth Row Cinema</span>
+        <span className="skel-text">0 of 4 paid</span>
       </div>
-      <div className="skel" style={{ height: 36, width: "40%" }} />
-      <div className="skel" style={{ height: 14, width: "70%", marginTop: 12 }} />
-    </div>
+      <ul className="seats" aria-hidden="true">
+        {[0, 1, 2, 3].map((i) => (
+          <li key={i} className="seat" style={{ listStyle: "none" }}>
+            <Chair />
+            <span className="skel-text">open</span>
+          </li>
+        ))}
+      </ul>
+      <div className="money" aria-hidden="true">
+        <span className="total skel-text">0.40</span>
+        <span className="unit skel-text">tUSD8</span>
+      </div>
+      <p className="card-line" aria-hidden="true">
+        <span className="skel-text">0.10 a seat · hold ends in 10 min</span>
+      </p>
+    </section>
   );
 }
