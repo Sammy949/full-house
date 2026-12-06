@@ -6,9 +6,58 @@ A group booking on QDay Aevum testnet: each friend pays their own seat from thei
 contract holds every share in escrow, and the venue is paid the full amount in the same transaction as the last
 seat. If the venue's hold window runs out first, everyone is refunded.
 
-Entry for the QDay Aevum Builder Challenge #1. Work in progress: the full README lands before submission.
+Entry for the QDay Aevum Builder Challenge #1. On-chain evidence: [docs/PROOF.md](docs/PROOF.md).
 
-- On-chain evidence so far: [docs/PROOF.md](docs/PROOF.md)
+## Try it
+
+Open the app, then pick who you are with **Switch** (on a phone) or **View as** (on a desktop):
+
+- **Demo people (Nanret, Musa, Ada).** Test wallets whose keys this app's server holds, so you can try every role
+  without a wallet. Open a booking as Nanret, pay seats as Musa and Ada, and watch the Full house stamp land when
+  the last seat is in. They hold a little test tUSD8 and are rate-limited.
+- **Your own wallet.** Connect MetaMask (or any browser wallet) on QDay Aevum testnet. You sign every payment
+  yourself and never need the gas token: Full House's relayer sends the transaction. You need test tUSD8 from the
+  [QDay faucet](https://faucet.qday.info/en).
+
+Everything runs on testnet with the tUSD8 test token. Nothing here is real money.
+
+**What a venue sees: `/venue/3`.** Sixth Row Cinema's page lists its
+bookings and each payout with the transaction that paid it, plus a "Book as a group" link
+(`/new?venue=3`) and a copyable button for the venue's own site. Any venue registered on the contract gets the same
+page and link.
+
+## Business model
+
+Venues pay Full House a fee on bookings. The contract live on testnet takes no fee: adding one means a new
+deployment, which we chose not to do during the challenge.
+
+## Next: embedded wallets
+
+Today a friend needs a browser wallet, or uses a demo person. The next step is an embedded wallet, so a friend can
+pay their seat from the shared link with only an email or passkey. Not built yet.
+
+## Run it locally
+
+```sh
+pnpm install
+cp web/.env.example web/.env.local   # then fill in the relayer key, and demo keys if you want demo people
+pnpm dev                             # http://localhost:3000
+```
+
+Each variable is explained in [web/.env.example](web/.env.example). Use fresh test wallets only.
+
+## Before a demo
+
+```sh
+pnpm example topup-demo      # demo people's balances, the cast commands to top them up, relayer gas
+pnpm build && pnpm --filter web start
+```
+
+Record from the production build: the dev server adds its own badge to the screen. In production the relayer stays
+off until `TRUSTED_IP_HEADER` names your host's client-IP header (see web/.env.example). For a recording on
+your own machine, `TRUSTED_IP_HEADER=x-forwarded-for pnpm --filter web start` is enough. Its rate limits are kept in
+memory per server process, so on a serverless host each instance counts on its own. That is fine for a testnet demo
+with small, refillable balances; a real deployment would keep them in a shared store.
 
 ## Built on the Aevum Starter Kit
 

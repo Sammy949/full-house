@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "relay-smoke": "tsx --env-file-if-exists=.env src/relay-smoke.ts",
     "book-live": "tsx --env-file-if-exists=.env src/book-live.ts",
-    "fault-proxy": "tsx src/fault-proxy.ts"
+    "fault-proxy": "tsx src/fault-proxy.ts",
+    "topup-demo": "tsx --env-file-if-exists=.env src/topup-demo.ts"
   },
   "dependencies": {
     "@aevum-kit/aevum": "workspace:*",
