@@ -148,6 +148,13 @@ input { caret-color: var(--brass); }
 .textlink { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; color: var(--ink-soft); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-hover); }
 .textlink:hover { color: var(--ink); }
 .textlink.bad { color: var(--brick); }
+.textlink:disabled { opacity: 0.55; cursor: default; }
+.inline-link { color: var(--brass); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgb(212 178 124 / 0.4); }
+.inline-link:hover { text-decoration-color: var(--brass); }
+.link-box { margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: var(--card); box-shadow: inset 0 0 0 1px var(--edge); font-size: 13px; overflow-wrap: anywhere; color: var(--ink); }
+.link-box + .primary { margin-top: 12px; }
+.venue-link { color: inherit; text-decoration: none; }
+.venue-link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .center { text-align: center; }
 
 /* lists */

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef } from "react";
 import type { Address } from "viem";
 import type { BookingView, Status } from "@/lib/reads";
@@ -80,7 +81,11 @@ export function BookingCard({ b, secondsLeft, nameOf, isMe }: { b: BookingView; 
         </defs>
       </svg>
       <div className="card-top">
-        <span>{b.venue.name}</span>
+        <span>
+          <Link href={`/venue/${b.venue.id}`} className="venue-link">
+            {b.venue.name}
+          </Link>
+        </span>
         <span>
           {b.status === "confirmed" ? b.seats : b.status === "open" ? paid : b.payers.length} of {b.seats} {b.status === "expired" || b.status === "cancelled" ? "refunded" : "paid"}
         </span>

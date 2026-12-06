@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import type { Address, PublicClient } from "viem";
 import { usePublicClient } from "wagmi";
 import { erc20Abi, TUSD8_ADDRESS } from "@aevum-kit/aevum";
-import { BookingStatus, fullHouseAbi, refToText } from "@full-house/fullhouse";
+import { BookingStatus, fullHouseAbi, fullHouseDeployment, refToText } from "@full-house/fullhouse";
 import { useNetwork } from "./network";
 
 export type Status = "open" | "confirmed" | "expired" | "cancelled";
@@ -192,4 +192,103 @@ export function useSecondsLeft(deadline: number | undefined, clockSkew: number) 
   }, []);
   if (deadline === undefined) return undefined;
   return Math.max(0, Math.floor(deadline - (now / 1000 + clockSkew)));
+}
+
+export interface VenueBooking {
+  id: bigint;
+  ref: string;
+  seats: number;
+  paidSeats: number;
+  seatPrice: bigint;
+  status: Status;
+  deadline: number;
+}
+
+/** The newest bookings at one venue (scans the last 40 bookings, newest first; no log queries needed). */
+export function useVenueBookings(venueId: bigint | undefined) {
+  const { net } = useNetwork();
+  const client = usePublicClient({ chainId: net.chain.id });
+  return useQuery({
+    queryKey: ["venue-bookings", net.chain.id, venueId?.toString()],
+    queryFn: async (): Promise<VenueBooking[]> => {
+      const fh = net.fullHouse!;
+      const n = Number(await client!.readContract({ address: fh, abi: fullHouseAbi, functionName: "bookingCount" }));
+      const ids = Array.from({ length: Math.min(40, n) }, (_, i) => BigInt(n - i));
+      const all = await Promise.all(ids.map((id) => client!.readContract({ address: fh, abi: fullHouseAbi, functionName: "getBooking", args: [id] }).then((b) => ({ id, b }))));
+      return all
+        .filter(({ b }) => b.venueId === venueId)
+        .map(({ id, b }) => ({ id, ref: refToText(b.ref), seats: Number(b.seats), paidSeats: Number(b.paidSeats), seatPrice: BigInt(b.seatPrice), status: STATUS[Number(b.status)] ?? "open", deadline: Number(b.deadline) }));
+    },
+    enabled: !!client && !!net.fullHouse && venueId !== undefined,
+    refetchInterval: 10_000,
+  });
+}
+
+const confirmedEvent = fullHouseAbi.find((x) => x.type === "event" && x.name === "BookingConfirmed") as Extract<(typeof fullHouseAbi)[number], { type: "event"; name: "BookingConfirmed" }>;
+const PAYOUT_CACHE = "fh.payoutTx";
+
+/**
+ * The transaction that paid the venue for a confirmed booking. The contract doesn't store it, and Aevum serves at
+ * most 1,000 blocks of logs per request, so: a booking can only confirm between its creation (deadline minus the
+ * hold window) and its deadline. Turn those two times into block numbers from the chain's average block time,
+ * check the bounds with two historical reads (widen if the estimate missed), then read BookingConfirmed for this
+ * booking in that window. A few calls per booking; the answer never changes, so it's kept in localStorage.
+ */
+async function findPayoutTx(client: PublicClient, fh: Address, deployBlock: bigint, id: bigint, deadline: number, holdWindow: number): Promise<`0x${string}` | null> {
+  const head = await client.getBlock();
+  const deploy = await client.getBlock({ blockNumber: deployBlock });
+  const perBlock = Number(head.timestamp - deploy.timestamp) / Number(head.number - deploy.number);
+  const at = (ts: number) => head.number - BigInt(Math.round((Number(head.timestamp) - ts) / perBlock));
+  const clamp = (b: bigint) => (b < deployBlock ? deployBlock : b > head.number ? head.number : b);
+  const statusAt = async (blockNumber: bigint) => Number((await client.readContract({ address: fh, abi: fullHouseAbi, functionName: "getBooking", args: [id], blockNumber })).status);
+  let margin = 300n;
+  let lo = 0n;
+  let hi = 0n;
+  for (let tries = 0; ; tries++) {
+    lo = clamp(at(deadline - holdWindow) - margin);
+    hi = clamp(at(deadline) + margin);
+    const [a, b] = await Promise.all([statusAt(lo), statusAt(hi)]);
+    if (a !== BookingStatus.Confirmed && b === BookingStatus.Confirmed) break;
+    if (tries >= 4 || (lo === deployBlock && hi === head.number)) return null;
+    margin *= 4n;
+  }
+  const chunks: [bigint, bigint][] = [];
+  for (let s = lo; s <= hi; s += 1000n) chunks.push([s, s + 999n > hi ? hi : s + 999n]);
+  const logs = (await Promise.all(chunks.map(([fromBlock, toBlock]) => client.getLogs({ address: fh, event: confirmedEvent, args: { bookingId: id }, fromBlock, toBlock })))).flat();
+  return logs[0]?.transactionHash ?? null;
+}
+
+export function usePayoutTx(id: bigint, deadline: number, holdWindow: number, enabled: boolean) {
+  const { net } = useNetwork();
+  const client = usePublicClient({ chainId: net.chain.id });
+  return useQuery({
+    queryKey: ["payout-tx", net.chain.id, id.toString()],
+    queryFn: async () => {
+      const key = `${PAYOUT_CACHE}.${net.chain.id}.${id}`;
+      const cached = localStorage.getItem(key);
+      if (cached) return cached as `0x${string}`;
+      const hash = await findPayoutTx(client!, net.fullHouse!, net.deployBlock ?? fullHouseDeployment(net.chain.id)?.deployBlock ?? 0n, id, deadline, holdWindow);
+      if (hash) localStorage.setItem(key, hash);
+      return hash;
+    },
+    enabled: enabled && !!client && !!net.fullHouse && net.hasExplorer,
+    staleTime: Infinity,
+    retry: 1,
+  });
+}
+
+/** One venue, read straight from the contract. */
+export function useVenue(id: bigint | undefined) {
+  const { net } = useNetwork();
+  const client = usePublicClient({ chainId: net.chain.id });
+  return useQuery({
+    queryKey: ["venue", net.chain.id, id?.toString()],
+    queryFn: async () => {
+      const n = await client!.readContract({ address: net.fullHouse!, abi: fullHouseAbi, functionName: "venueCount" });
+      if (id! < 1n || id! > n) return null;
+      return readVenue(client!, net.fullHouse!, id!);
+    },
+    enabled: !!client && !!net.fullHouse && id !== undefined,
+    staleTime: 60_000,
+  });
 }
