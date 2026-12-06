@@ -17,6 +17,8 @@ export type SeatState = "paid" | "covered" | "open" | "refunded";
 export interface Seat {
   state: SeatState;
   who?: Address;
+  /** For a covered seat: the friend tagged to pay the organiser back for it, if any. */
+  debtor?: Address;
 }
 
 /** Seats in order: each payer's paid seat, then the organiser's covered ones, then the open seats. */
@@ -33,18 +35,23 @@ export function seatsOf(b: BookingView): Seat[] {
     if (isOrg) covered = b.backstopSeats;
     for (let i = 0; i < p.held - (isOrg ? covered : 0); i++) out.push({ state: "paid", who: p.address });
   }
-  // Covered seats go after everyone who paid: they were the last ones filled.
-  for (let i = 0; i < covered; i++) out.push({ state: "covered", who: b.organiser });
+  // Covered seats go after everyone who paid: they were the last ones filled. Tagged ones carry their debtor
+  // (iouAssigned / seatPrice seats each), so the seat can show who owes for it.
+  const debtors = b.ious.flatMap((x) => Array.from({ length: b.seatPrice > 0n ? Number(x.assigned / b.seatPrice) : 0 }, () => x.address));
+  for (let i = 0; i < covered; i++) out.push({ state: "covered", who: b.organiser, debtor: debtors[i] });
   while (out.length < b.seats) out.push({ state: "open" });
   return out.slice(0, b.seats);
 }
 
-function Chair() {
+/** A cinema seat, front on: tall back, two armrests, the cushion. Fill comes from --fill (paid, covered). */
+function CinemaSeat() {
   return (
     <svg viewBox="0 0 40 36" aria-hidden="true">
-      <path d="M9 4.5c0-1.9 1.6-3.5 3.5-3.5h15c1.9 0 3.5 1.6 3.5 3.5V19H9z" fill="var(--fill, none)" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-      <path d="M5 21.5c0-1.4 1.1-2.5 2.5-2.5h25c1.4 0 2.5 1.1 2.5 2.5V27H5z" fill="var(--fill, none)" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-      <path d="M9 27v6M31 27v6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <rect x="8.5" y="1.5" width="23" height="21" rx="6" fill="var(--fill, none)" stroke="currentColor" strokeWidth="1.6" />
+      <rect x="2.5" y="15" width="6" height="16" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <rect x="31.5" y="15" width="6" height="16" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <rect x="8.5" y="24" width="23" height="7" rx="2.5" fill="var(--fill, none)" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M5.5 31v3.5M34.5 31v3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 }
@@ -74,22 +81,24 @@ export function BookingCard({ b, secondsLeft, nameOf, isMe }: { b: BookingView; 
       </svg>
       <div className="card-top">
         <span>{b.venue.name}</span>
-        {full ? (
-          <span className={`stamp${lands ? " lands" : ""}`}>Full house</span>
-        ) : (
-          <span>
-            {b.status === "open" ? paid : b.payers.length} of {b.seats} {b.status === "open" ? "paid" : "refunded"}
-          </span>
-        )}
+        <span>
+          {b.status === "confirmed" ? b.seats : b.status === "open" ? paid : b.payers.length} of {b.seats} {b.status === "expired" || b.status === "cancelled" ? "refunded" : "paid"}
+        </span>
+      </div>
+      <div className="theatre">
+        <div className="screen" aria-hidden="true" />
+        {full ? <span className={`stamp${lands ? " lands" : ""}`}>Full house</span> : <span className="screen-label" aria-hidden="true">Screen</span>}
       </div>
       <ul className="seats" aria-label="Seats">
         {seats.map((s, i) => {
           const name = s.who ? (isMe(s.who) ? "You" : nameOf(s.who)) : "open";
-          const label = s.state === "open" ? "Open seat" : s.state === "covered" ? `Covered by ${s.who && isMe(s.who) ? "you" : name}` : s.state === "refunded" ? `${name}, refunded` : `${name}, paid`;
+          // A covered seat shows who owes for it once tagged; until then it reads "covered".
+          const label = s.state === "open" ? "Open seat" : s.state === "covered" ? `Covered by ${s.who && isMe(s.who) ? "you" : name}${s.debtor ? `, ${isMe(s.debtor) ? "you owe" : `${nameOf(s.debtor)} owes`} for it` : ""}` : s.state === "refunded" ? `${name}, refunded` : `${name}, paid`;
           return (
             <li key={i} className={`seat ${s.state}${s.who && isMe(s.who) ? " me" : ""}${b.status === "expired" || b.status === "cancelled" ? " refunded" : ""}`} aria-label={label} style={{ listStyle: "none" }}>
-              <Chair />
-              <span aria-hidden="true">{s.state === "covered" ? "covered" : name}</span>
+              <CinemaSeat />
+              <small className="seat-no" aria-hidden="true">A{i + 1}</small>
+              <span aria-hidden="true">{s.state === "covered" ? (s.debtor ? (isMe(s.debtor) ? "You" : nameOf(s.debtor)) : "covered") : name}</span>
             </li>
           );
         })}
@@ -113,10 +122,14 @@ export function CardSkeleton() {
         <span className="skel-text">Sixth Row Cinema</span>
         <span className="skel-text">0 of 4 paid</span>
       </div>
+      <div className="theatre" aria-hidden="true">
+        <div className="screen" />
+      </div>
       <ul className="seats" aria-hidden="true">
         {[0, 1, 2, 3].map((i) => (
           <li key={i} className="seat" style={{ listStyle: "none" }}>
-            <Chair />
+            <CinemaSeat />
+            <small className="seat-no">A{i + 1}</small>
             <span className="skel-text">open</span>
           </li>
         ))}

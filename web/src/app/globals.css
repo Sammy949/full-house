@@ -109,11 +109,18 @@ input { caret-color: var(--brass); }
 .card { position: relative; margin-top: 18px; padding: 16px 18px 16px; border-radius: 20px; background: var(--card); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04), inset 0 0 0 1px var(--edge); }
 .card-top { font-variant-numeric: tabular-nums; display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 32px; font-size: 13px; color: var(--ink-soft); }
 .card-top span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.seats { display: flex; flex-wrap: wrap; gap: 6px 4px; margin: 16px 0 14px; }
-.seat { width: 52px; display: grid; justify-items: center; gap: 5px; font-size: 12px; color: var(--ink-soft); }
-.seat svg { width: 38px; height: 34px; color: var(--ink-soft); }
-.seat span { max-width: 52px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.seat.paid svg { color: var(--brass); --fill: var(--brass-wash); }
+/* The theatre: a curved screen line over the row; the Full house stamp lands on the screen. */
+.theatre { position: relative; margin: 16px 0 0; }
+.screen { height: 14px; margin: 0 18px; border-top: 2px solid var(--border-hover); border-radius: 50% 50% 0 0 / 14px 14px 0 0; }
+.screen-label { position: absolute; top: -2px; left: 0; right: 0; text-align: center; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); }
+.theatre .stamp { position: absolute; left: 50%; top: -14px; translate: -50% 0; rotate: -4deg; background: var(--card); }
+/* At most 4 seats a row (fits a 360px phone); 5-8 seats wrap into a second row, centred. */
+.seats { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 6px; max-width: calc(4 * 56px + 3 * 6px); margin: 10px auto 14px; }
+.seat { width: 56px; display: grid; justify-items: center; gap: 3px; font-size: 12px; color: var(--ink-soft); }
+.seat svg { width: 40px; height: 36px; color: var(--ink-soft); }
+.seat-no { font-family: var(--mono); font-size: 10px; line-height: 1.2; color: var(--ink-soft); }
+.seat span { max-width: 56px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seat.paid svg { color: var(--brass); --fill: var(--brass); }
 .seat.paid span { color: var(--ink); }
 .seat.covered svg { color: var(--brass); --fill: url(#hatch); }
 .seat.covered span { color: var(--ink); }
