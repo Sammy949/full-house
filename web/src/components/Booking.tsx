@@ -57,6 +57,9 @@ function CinemaSeat() {
   );
 }
 
+/** The chain doesn't store a venue's kind, so the "Screen" label goes by its name: only cinemas have one. */
+const isCinema = (name: string) => /\b(cinema|cinemas|movies?|film|theatre|theater)\b/i.test(name);
+
 const STATUS_LINE: Record<Status, string> = { open: "", confirmed: "Cinema paid in full", expired: "Hold ran out. Everyone was refunded.", cancelled: "Cancelled. Everyone was refunded." };
 
 export function BookingCard({ b, secondsLeft, nameOf, isMe }: { b: BookingView; secondsLeft: number; nameOf: (a?: Address) => string; isMe: (a?: Address) => boolean }) {
@@ -92,7 +95,7 @@ export function BookingCard({ b, secondsLeft, nameOf, isMe }: { b: BookingView; 
       </div>
       <div className="theatre">
         <div className="screen" aria-hidden="true" />
-        {full ? <span className={`stamp${lands ? " lands" : ""}`}>Full house</span> : <span className="screen-label" aria-hidden="true">Screen</span>}
+        {full ? <span className={`stamp${lands ? " lands" : ""}`}>Full house</span> : isCinema(b.venue.name) && <span className="screen-label" aria-hidden="true">Screen</span>}
       </div>
       <ul className="seats" aria-label="Seats">
         {seats.map((s, i) => {
