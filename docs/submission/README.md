@@ -21,4 +21,4 @@ and Python with Pillow).
 **Captures.** The phones are cropped from desktop screenshots of the live site in
 [`src/captures/`](src/captures/), taken at 1440 × 900 and 1.5x (2160 × 1350), as the demo people on Aevum testnet:
 booking #5 (full house with a covered seat), #6 (refunded), #7 (hold ran out), the made-up demo cinema site
-(`/demo/sixth-row-cinema`), and booking #16, opened from its button for the open and pay shots and then cancelled. To retake one, capture the same view at the same size and replace the file.
+(`/demo/sixth-row-cinema`), and booking #16, opened from its button for the open and pay shots and then cancelled. The README images in `docs/assets` came from booking #5 and from #17, opened and cancelled the same way. To retake one, capture the same view at the same size and replace the file.

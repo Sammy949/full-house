@@ -65,7 +65,7 @@ as** (on a desktop):
 <p>
   <img src="docs/assets/phone-open.png" alt="An open booking on a phone: Sixth Row Cinema, 1 of 4 seats paid, the organiser's seat filled in brass under a curved screen line, and a Share the link button" width="300">
   &nbsp;
-  <img src="docs/assets/phone-venue.png" alt="The venue page on a phone: Sixth Row Cinema's hold window, payout wallet, and its Book as a group link with a copy button" width="300">
+  <img src="docs/assets/phone-venue.png" alt="The venue page on a phone: Sixth Row Cinema's hold window, listed seat price, payout wallet, and its Book as a group link carrying that price" width="300">
 </p>
 
 ## Claims to code
