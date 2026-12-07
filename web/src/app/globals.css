@@ -153,8 +153,11 @@ input { caret-color: var(--brass); }
 .inline-link:hover { text-decoration-color: var(--brass); }
 .link-box { margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: var(--card); box-shadow: inset 0 0 0 1px var(--edge); font-size: 13px; overflow-wrap: anywhere; color: var(--ink); }
 .link-box + .primary { margin-top: 12px; }
-.venue-link { color: inherit; text-decoration: none; }
-.venue-link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+/* The venue name on the card opens the venue's page: brass and a chevron, so it reads as a link on touch too. */
+.venue-link { display: inline-flex; align-items: center; gap: 3px; color: var(--brass); text-decoration: none; }
+.venue-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.venue-link svg { flex: none; }
+.sheet-link { color: inherit; text-decoration: none; }
 .center { text-align: center; }
 
 /* lists */

@@ -87,6 +87,9 @@ export function BookingCard({ b, secondsLeft, nameOf, isMe }: { b: BookingView; 
         <span>
           <Link href={`/venue/${b.venue.id}`} className="venue-link">
             {b.venue.name}
+            <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M6 3l5 5-5 5" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           </Link>
         </span>
         <span>

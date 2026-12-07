@@ -7,7 +7,7 @@ import { AppBar } from "@/components/AppBar";
 import { ROLE, Sheet, SwitchSheet, useIdentity } from "@/components/Identity";
 import { ScreenArt } from "@/components/ScreenArt";
 import { PhoneStage } from "@/components/Phone";
-import { useMyBookings, type BookingSummary } from "@/lib/reads";
+import { useMyBookings, useVenues, type BookingSummary } from "@/lib/reads";
 
 const TIPS = [
   "Open a booking as Nanret, then pay seats as Musa and Ada.",
@@ -61,10 +61,43 @@ function FriendSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Before anyone is chosen: what are you here to do? Organising makes you Nanret; paying asks which friend. */
+const holdText = (s: number) => (s >= 3600 ? `${Math.round(s / 3600)} h hold` : `${Math.round(s / 60)} min hold`);
+
+/** The venue's side is read-only, so picking a venue is navigation: who you are doesn't change. */
+function VenueSheet({ onClose }: { onClose: () => void }) {
+  const venues = useVenues();
+  const active = (venues.data ?? []).filter((v) => v.active).sort((a, b) => Number(b.id - a.id));
+  return (
+    <Sheet title="Which venue?" note="Demo venues on testnet. Each one's page shows its bookings, its payouts and a link for its own site." onClose={onClose}>
+      {venues.isError ? (
+        <p className="notice bad">Couldn't load the venues. It retries in a moment.</p>
+      ) : (
+        <div className="sheet-list" aria-busy={venues.isLoading || undefined}>
+          {venues.isLoading
+            ? [0, 1, 2].map((i) => <span key={i} className="sheet-opt" style={{ pointerEvents: "none" }} aria-hidden="true" />)
+            : active.map((v) => (
+                <Link key={`${v.id}`} href={`/venue/${v.id}`} className="sheet-opt sheet-link">
+                  <span>
+                    {v.name}
+                    <small>
+                      {holdText(v.holdWindow)}
+                      {v.allowBackstop ? " · organisers can cover seats" : ""}
+                    </small>
+                  </span>
+                  <Chevron />
+                </Link>
+              ))}
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+/** Before anyone is chosen: what are you here to do? Organising makes you Nanret; paying asks which friend; a venue opens its page. */
 function Welcome() {
   const { people, choose } = useIdentity();
   const [friends, setFriends] = useState(false);
+  const [venues, setVenues] = useState(false);
   const organiser = people.find((p) => ROLE[p.key] === "Organiser");
   return (
     <main className="app home-empty">
@@ -76,6 +109,7 @@ function Welcome() {
       <div className="rows">
         {organiser && <Choice title="Organise a night out" sub={`You'll be ${organiser.name}, a demo organiser. Open a booking and share it.`} onClick={() => choose(organiser.key)} />}
         {people.length > 1 && <Choice title="Pay my seat" sub="Pick which friend you are, then pay a seat on a booking." onClick={() => setFriends(true)} popup />}
+        <Choice title="Run a venue" sub="See bookings and payouts, and get a link for your site." onClick={() => setVenues(true)} popup />
       </div>
       <div className="center" style={{ marginTop: 8 }}>
         <button type="button" className="textlink" onClick={() => choose("wallet")}>
@@ -83,6 +117,7 @@ function Welcome() {
         </button>
       </div>
       {friends && <FriendSheet onClose={() => setFriends(false)} />}
+      {venues && <VenueSheet onClose={() => setVenues(false)} />}
       <SwitchSheet />
     </main>
   );
