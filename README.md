@@ -1,13 +1,17 @@
 # Full House
 
-**Everyone pays their share. The venue gets paid when it's a full house.**
+**Group checkout for venues. Everyone pays their own seat; the venue gets paid when it's a full house, or everyone's
+refunded.**
 
-A group night out usually starts with one person paying for everyone, then chasing the rest for weeks. Full House
-turns that into one link. The organiser opens a group booking at a venue and pays their own seat. Each friend pays
-their own seat from the link on their phone, with no gas token. The contract holds every share, and the venue is
-paid the full amount in the same transaction as the last seat. If the venue's hold window runs out first, everyone
-is refunded.
+You booked for six, paid for everyone, and two of them never paid you back. Full House moves the split to the
+venue's checkout, before anyone fronts the bill. The venue puts one "Book as a group" link on its site. The organiser
+opens a group booking and pays their own seat. Each friend pays their own seat from the link on their phone, with no
+gas token. The contract holds every share, and the venue is paid the full amount in the same transaction as the last
+seat. If the venue's hold window runs out first, everyone is refunded.
 
+- **For venues:** a link or a button for their own site, terms they set (how long seats are held, whether an
+  organiser may cover missing seats), and payment in full or not at all. Developers can build the same checkout into
+  their own site with the [SDK](#build-it-into-your-own-checkout-sdk).
 - **Live demo:** https://usefullhouse.vercel.app (QDay Aevum testnet, test tUSD8)
 - **Contract:** FullHouse [`0xd06bcC42EC9Ce7BD5aedebD4C6d9D870713458e4`](https://explorer-test.qday.info/address/0xd06bcC42EC9Ce7BD5aedebD4C6d9D870713458e4) on Aevum testnet (chain 44005). Immutable: no owner, no admin, no upgrade path.
 - **What a venue sees:** https://usefullhouse.vercel.app/venue/3
@@ -105,6 +109,24 @@ Every rule below is enforced by the contract, not the app. Code is in
   [`ReviewRegressions.t.sol`](contracts/test/ReviewRegressions.t.sol). A review of the relayer found four medium
   issues and one low, all fixed.
 
+**The judging criteria's controls, mapped to what's here.** "Contract" and "token" rows are enforced on-chain.
+"Relayer policy (off-chain)" rows are settings on our server: they protect the service, and a different relayer
+could drop them, but no relayer can move money without a signature.
+
+| Control | What Full House does | Enforced by |
+| --- | --- | --- |
+| Session keys | We don't use session keys. The equivalent control here is a signature for one exact amount, one booking and one time window. | Token (EIP-3009) and contract |
+| Spending limits | A payment signature moves one seat's price (or the exact missing seats, or the exact IOU) to the FullHouse contract and nowhere else. A seat signature only fits the booking whose terms it was signed for. | Token and contract |
+| Expiry | Payment signatures expire at `validBefore` (the SDK default is 10 minutes, by the chain's clock). Signed actions have their own deadline. A booking's hold deadline is fixed when it opens. | Token and contract |
+| Expiry, server side | The relayer refuses any signature valid for more than an hour. | Relayer policy (off-chain) |
+| Least privilege | The relayer only submits what someone signed. The contract has no owner, admin or upgrade path. | Contract |
+| Revocation | A friend cancels their seat and is refunded in that transaction. The organiser cancels the booking and everyone is refunded. An unsent signature simply expires. | Contract |
+| Spend caps per person | Defaults, configurable: per signer 6 a minute and 30 a day, per IP 20 a minute, 500 transactions a day in all, and caps on gas price and gas. A signer whose transaction passes simulation and then reverts on-chain is refused for 24 hours, and its IP for an hour. | Relayer policy (off-chain) |
+| Review before approval | Each signature is EIP-712 typed data, so the wallet shows the amount and the contract before you sign. The app's button names the amount ("Pay my seat · 0.10 tUSD8"). | Wallet and app |
+| Smart accounts | EIP-1271 contract wallets can pay a seat and sign actions, tested against the real tUSD8 on a fork. | Token and contract |
+| Audit trail | Every state change emits an event (`BookingCreated`, `SeatPaid`, `BookingConfirmed`, `Refunded`, `IouSettled` and others). Every action in the app links its transaction, and a venue's page lists each payout. | Contract and app |
+| Identity primitives (ERC-8004) | Not used. People are wallet addresses. | Not built |
+
 **Status: built, held by the server, not solved.**
 
 - **Built and live on testnet:** the contract and every flow above, the relayer, the app on phones and desktop, and
@@ -153,6 +175,60 @@ flowchart LR
    whole booking (everyone refunded).
 6. **Cover and IOU.** Where the venue allows it, the organiser pays the missing seats to confirm now, tags who owes
    for them, and each friend settles straight to the organiser.
+
+## Build it into your own checkout (SDK)
+
+[`packages/fullhouse`](packages/fullhouse/) builds exactly what each person signs. It reads the amount, nonce and
+booking terms from the chain and returns EIP-712 typed data; it never signs or sends anything itself. This is the
+core of [`examples/src/quickstart.ts`](examples/src/quickstart.ts), copied here unchanged (CI checks that it matches,
+and runs the whole file on a fork of Aevum on every push):
+
+<!-- quickstart -->
+```ts
+const seatPrice = parseUnits("0.10", 6); // tUSD8 has 6 decimals
+const ref = refFromText("Screen 1, Fri 7pm");
+
+// 1. The organiser opens a 2-seat booking and pays their own seat, in one signature.
+const open = await prepareCreate({ client, fullHouse, organiser: organiser.address, venueId, seatPrice, seats: 2, ref });
+const openSig = await organiser.signTypedData(open.typedData);
+const created = await relayer.writeContract({
+  address: fullHouse, abi: fullHouseAbi, functionName: "createBooking",
+  args: [venueId, seatPrice, 2, ref, open.salt, toAuth(organiser.address, open.validAfter, open.validBefore, openSig)],
+});
+const [{ args: { bookingId } }] = parseEventLogs({ abi: fullHouseAbi, eventName: "BookingCreated", logs: (await client.waitForTransactionReceipt({ hash: created })).logs });
+
+// 2. A friend pays the last seat. The same transaction confirms the booking and pays the venue.
+const seat = await prepareSeat({ client, fullHouse, bookingId, payer: friend.address });
+const seatSig = await friend.signTypedData(seat.typedData);
+const paid = await relayer.writeContract({
+  address: fullHouse, abi: fullHouseAbi, functionName: "paySeat",
+  args: [bookingId, toAuth(friend.address, seat.validAfter, seat.validBefore, seatSig)],
+});
+const receipt = await client.waitForTransactionReceipt({ hash: paid });
+const [confirmed] = parseEventLogs({ abi: fullHouseAbi, eventName: "BookingConfirmed", logs: receipt.logs });
+```
+
+`client` is a viem public client, `organiser` and `friend` are viem accounts, and `relayer` is any wallet client
+with gas (the app's relayer does this job). Run it yourself with no testnet funds:
+
+```sh
+make fork                  # in another shell: a local copy of Aevum testnet
+pnpm example quickstart    # random wallets, funded on the fork only
+```
+
+Expected output, from a run on 2026-12-07:
+
+```
+Booking #16 at Sixth Row Cinema: opened in 0xb9fa…131e, filled and paid out in 0x62a4…9c3f
+ok   booking is Confirmed
+ok   BookingConfirmed emitted in the last seat's transaction
+ok   venue payout received 0.20 tUSD8
+ok   neither payer ever held gas
+```
+
+The same SDK has `prepareCover` (the organiser pays the missing seats), `prepareSettle` (a friend repays an IOU) and
+`prepareAction` (signed cancels and IOU tags, sent to `executeAction`). Contract errors come back as plain sentences
+from `explainFullHouseError`.
 
 ## Aevum integration
 
@@ -254,6 +330,8 @@ in full. The fee would also cover the relayer's gas. The contract deployed for t
 - **Embedded wallets.** Today a friend needs a browser wallet, or uses a demo person. With an embedded wallet a
   friend could pay their seat from the shared link with only an email or a passkey.
 - **Rate limits in a shared store,** so they hold across server instances.
+- **Agents as organisers.** Because the SDK returns exactly what a person signs, an assistant could open a group
+  booking for its user, and only that user's signature would move their money. Not built.
 
 ## Run it locally
 

@@ -40,4 +40,26 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r typecheck
+      - name: README's SDK example is the code the quickstart job runs
+        run: node tools/check-readme-example.mjs
       - run: pnpm build
+
+  quickstart:
+    # The README's SDK example, end to end on a local fork of Aevum (public RPC): open, last seat, venue paid.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: SDK quickstart on a fork of Aevum testnet
+        run: |
+          anvil --fork-url https://rpc-test.qday.info --hardfork shanghai --chain-id 440050 --port 8555 > anvil.log 2>&1 &
+          for i in $(seq 1 60); do cast chain-id --rpc-url http://127.0.0.1:8555 > /dev/null 2>&1 && break; sleep 1; done
+          pnpm example quickstart
