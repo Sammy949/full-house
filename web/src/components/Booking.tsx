@@ -45,7 +45,7 @@ export function seatsOf(b: BookingView): Seat[] {
 }
 
 /** A cinema seat, front on: tall back, two armrests, the cushion. Fill comes from --fill (paid, covered). */
-function CinemaSeat() {
+export function CinemaSeat() {
   return (
     <svg viewBox="0 0 40 36" aria-hidden="true">
       <rect x="8.5" y="1.5" width="23" height="21" rx="6" fill="var(--fill, none)" stroke="currentColor" strokeWidth="1.6" />
@@ -58,7 +58,7 @@ function CinemaSeat() {
 }
 
 /** The chain doesn't store a venue's kind, so the "Screen" label goes by its name: only cinemas have one. */
-const isCinema = (name: string) => /\b(cinema|cinemas|movies?|film|theatre|theater)\b/i.test(name);
+export const isCinema = (name: string) => /\b(cinema|cinemas|movies?|film|theatre|theater)\b/i.test(name);
 
 const STATUS_LINE: Record<Status, string> = { open: "", confirmed: "Cinema paid in full", expired: "Hold ran out. Everyone was refunded.", cancelled: "Cancelled. Everyone was refunded." };
 
