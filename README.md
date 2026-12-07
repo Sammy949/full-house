@@ -17,7 +17,8 @@ is refunded.
 
 ![The desktop view: a short guide and the "View as" switch beside a live phone showing a full booking at Sixth Row Cinema, stamped Full house, with the seat the organiser covered and the friend who paid it back](docs/assets/desktop-booking.png)
 
-> Built for the QDay Aevum Builder Challenge #1 (16 November to 11 December 2026). It runs on Aevum testnet with
+> Built for the [QDay Aevum Builder Challenge #1](https://dorahacks.io/hackathon/qday) (16 November to 11 December
+> 2026), **Decentralized Payments** track. It runs on Aevum testnet with
 > the tUSD8 test token. It hasn't been audited. Don't use it with real funds.
 
 ## Submission checklist
@@ -164,8 +165,8 @@ You can make fresh ones on the [live demo](https://usefullhouse.vercel.app); eve
 
 ## Business model
 
-Venues pay Full House a fee on bookings. The contract live on testnet takes no fee: adding one means a new
-deployment, which we chose not to do during the challenge.
+**Planned, not built:** venues pay a small fee on each *confirmed* booking, so they only pay when they've been paid
+in full. The fee would also cover the relayer's gas. The contract deployed for this challenge takes no fee.
 
 ## Next
 
