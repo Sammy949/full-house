@@ -92,6 +92,8 @@ export default function VenuePage() {
 function VenueBody({ v }: { v: Venue | undefined }) {
   const { net } = useNetwork();
   const { copied, copy } = useCopy();
+  // From the route, not the loaded venue, so the link is there from the first paint (no shift).
+  const isDemoCinema = useParams<{ id: string }>().id === "3";
   const bookings = useVenueBookings(v?.id);
   const link = v && typeof window !== "undefined" ? `${location.origin}/new?venue=${v.id}` : "";
   const snippet = `<a href="${link}" style="display:inline-block;padding:12px 20px;border-radius:12px;background:#140c0e;color:#f3eae6;font:600 16px system-ui,sans-serif;text-decoration:none">Book as a group</a>`;
@@ -142,6 +144,13 @@ function VenueBody({ v }: { v: Venue | undefined }) {
           {copied === "html" ? "Button HTML copied" : "Copy it as a button for your site"}
         </button>
       </div>
+      {isDemoCinema && (
+        <div className="center">
+          <Link href="/demo/sixth-row-cinema" className="textlink">
+            See the button on a demo cinema site
+          </Link>
+        </div>
+      )}
 
       <h2 className="section-h">Bookings here</h2>
       {bookings.isLoading || !v ? (

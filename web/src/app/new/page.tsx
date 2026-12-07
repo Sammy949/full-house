@@ -13,7 +13,7 @@ import { useVenues } from "@/lib/reads";
 const TIPS = [
   "Open the booking as Nanret. You pay your own seat as you open it.",
   "Then share the link: each friend pays their own seat from it.",
-  "A venue can link here with its own id, e.g. /new?venue=3, as a \"Book as a group\" button.",
+  "A venue links here from its own site with its number, and can add the screening and price: /new?venue=3&ref=…&price=…",
 ];
 
 function minutes(s: number) {
@@ -31,8 +31,12 @@ function NewBooking() {
   const chosen = venueId ?? (wanted && active.some((v) => `${v.id}` === wanted) ? wanted : active[0] ? `${active[0].id}` : null);
   const venue = active.find((v) => `${v.id}` === chosen);
   const [seats, setSeats] = useState(4);
-  const [price, setPrice] = useState("0.10");
-  const [ref, setRef] = useState("Screen 1, Fri 7pm");
+  // A venue's link can carry the screening and its ticket price: /new?venue=3&ref=Screen%201%2C%20Fri%207pm&price=0.10
+  const [price, setPrice] = useState(() => {
+    const p = search.get("price");
+    return p && /^\d{1,6}(\.\d{1,6})?$/.test(p) ? p : "0.10";
+  });
+  const [ref, setRef] = useState(() => search.get("ref")?.trim().slice(0, 32) || "Screen 1, Fri 7pm");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

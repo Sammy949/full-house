@@ -242,3 +242,35 @@ input { caret-color: var(--brass); }
 .choice .who b { font-size: 17px; font-weight: 600; }
 .choice .who small { margin-top: 4px; font-size: 13px; }
 .choice-chevron { flex: none; color: var(--ink-soft); }
+
+/* ---------- /demo/sixth-row-cinema: a made-up venue's own site, deliberately not Full House's look ---------- */
+.dv { --paper: #f5f0e8; --paper-line: #e2d9cc; --type: #1b1714; --type-soft: #5d544d; --red: #9e2a1f;
+  color-scheme: light; min-height: 100dvh; background: var(--paper); color: var(--type); }
+.dv :focus-visible { outline: 2px solid var(--type); outline-offset: 3px; }
+.dv-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 20px;
+  padding: 12px max(20px, calc((100% - 880px) / 2)); background: var(--base); color: var(--ink-soft); font-size: 13px; }
+.dv-note p { max-width: 640px; text-wrap: pretty; }
+.dv-note b { color: var(--ink); font-weight: 600; }
+.dv-note a { display: inline-flex; align-items: center; min-height: 44px; color: var(--brass); text-underline-offset: 3px; }
+.dv-head, .dv-main, .dv-foot { width: min(880px, 100% - 40px); margin-inline: auto; }
+.dv-head { padding: 48px 0 28px; border-bottom: 1px solid var(--paper-line); }
+.dv-mark { font: 700 clamp(34px, 7vw, 56px)/1 Georgia, "Times New Roman", serif; letter-spacing: -0.02em; }
+.dv-mark span { color: var(--red); font-style: italic; font-weight: 400; }
+.dv-tag { margin-top: 10px; color: var(--type-soft); font-size: 16px; }
+.dv-main { padding: 32px 0 56px; }
+.dv-main h1 { font: 700 22px/1.2 Georgia, "Times New Roman", serif; }
+.dv-shows { list-style: none; margin-top: 12px; }
+.dv-show { display: grid; grid-template-columns: 1fr auto; gap: 16px 32px; align-items: start; padding: 24px 0; border-bottom: 1px solid var(--paper-line); }
+.dv-film h2 { font: 700 26px/1.15 Georgia, "Times New Roman", serif; letter-spacing: -0.01em; }
+.dv-film p { margin-top: 6px; color: var(--type-soft); font-size: 14px; }
+.dv-times { list-style: none; display: grid; gap: 10px; }
+.dv-times li { display: flex; align-items: center; justify-content: flex-end; gap: 16px; }
+.dv-time { font-variant-numeric: tabular-nums; font-size: 15px; font-weight: 500; }
+.dv-how { margin-top: 36px; max-width: 620px; }
+.dv-how h2 { font: 700 20px/1.2 Georgia, "Times New Roman", serif; }
+.dv-how p { margin-top: 8px; color: var(--type-soft); font-size: 15px; line-height: 1.6; text-wrap: pretty; }
+.dv-foot { padding: 20px 0 40px; border-top: 1px solid var(--paper-line); color: var(--type-soft); font-size: 13px; }
+@media (max-width: 640px) {
+  .dv-show { grid-template-columns: 1fr; }
+  .dv-times li { justify-content: space-between; }
+}

@@ -15,6 +15,7 @@ seat. If the venue's hold window runs out first, everyone is refunded.
 - **Live demo:** https://usefullhouse.vercel.app (QDay Aevum testnet, test tUSD8)
 - **Contract:** FullHouse [`0xd06bcC42EC9Ce7BD5aedebD4C6d9D870713458e4`](https://explorer-test.qday.info/address/0xd06bcC42EC9Ce7BD5aedebD4C6d9D870713458e4) on Aevum testnet (chain 44005). Immutable: no owner, no admin, no upgrade path.
 - **What a venue sees:** https://usefullhouse.vercel.app/venue/3
+- **A venue's own site (made-up demo cinema):** https://usefullhouse.vercel.app/demo/sixth-row-cinema, with the "Book as a group" buttons a venue copies from its page
 - **On-chain evidence:** [docs/PROOF.md](docs/PROOF.md), every flow run live with its transactions
 - **Tests:** 60 Foundry unit tests and 5 invariants for FullHouse; 17 of 17 negative controls caught
 - Jump to: [Submission checklist](#submission-checklist), [Claims to code](#claims-to-code), [Safety, trust and controls](#safety-trust-and-controls), [Verify it yourself](#verify-it-yourself)
@@ -54,8 +55,12 @@ as** (on a desktop):
    the hold ends, anyone can press **Refund everyone**, and every payer gets their money back in one transaction.
 4. **Cover and get paid back.** At a venue that allows it, the organiser can cover the missing seats to confirm the
    booking now, tag the friend who owes for one, and that friend settles it in one tap.
-5. **See the venue's side** at [`/venue/3`](https://usefullhouse.vercel.app/venue/3): its bookings, each payout
-   with the transaction that paid it, and a "Book as a group" link and button for the venue's own site.
+5. **See the venue's side** at [`/venue/3`](https://usefullhouse.vercel.app/venue/3) (or **Run a venue** on the
+   welcome screen): its bookings, each payout with the transaction that paid it, and a "Book as a group" link and
+   button for the venue's own site.
+6. **Start where a friend would,** on a venue's website: the made-up
+   [Sixth Row Cinema](https://usefullhouse.vercel.app/demo/sixth-row-cinema) has a "Book as a group" button on
+   each screening, which opens a booking with the screening and seat price filled in.
 
 <p>
   <img src="docs/assets/phone-open.png" alt="An open booking on a phone: Sixth Row Cinema, 1 of 4 seats paid, the organiser's seat filled in brass under a curved screen line, and a Share the link button" width="300">
@@ -317,6 +322,9 @@ in full. The fee would also cover the relayer's gas. The contract deployed for t
   memory per server instance.
 - **The venues are simulated.** Sixth Row Cinema and the others are demo venues registered on testnet, with payouts
   to a test wallet. No real venue has used it.
+- **The venue doesn't set the seat price on-chain.** The organiser chooses it; a venue's link can only suggest one
+  (`?price=`). Before honouring a booking, the venue checks the amount on its page, which lists every booking's
+  total. A per-venue price is the obvious next contract change.
 - **No fee in the contract.** The business model above is planned, not built.
 - **Embedded wallets aren't built.** A friend needs a browser wallet or a demo person.
 - **Not audited.** It had an internal review before deploy, not an external audit.
