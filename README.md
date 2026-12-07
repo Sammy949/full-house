@@ -2,39 +2,176 @@
 
 **Everyone pays their share. The venue gets paid when it's a full house.**
 
-A group booking on QDay Aevum testnet: each friend pays their own seat from their phone (no gas token needed), the
-contract holds every share in escrow, and the venue is paid the full amount in the same transaction as the last
-seat. If the venue's hold window runs out first, everyone is refunded.
+A group night out usually starts with one person paying for everyone, then chasing the rest for weeks. Full House
+turns that into one link. The organiser opens a group booking at a venue and pays their own seat. Each friend pays
+their own seat from the link on their phone, with no gas token. The contract holds every share, and the venue is
+paid the full amount in the same transaction as the last seat. If the venue's hold window runs out first, everyone
+is refunded.
 
-Entry for the QDay Aevum Builder Challenge #1. On-chain evidence: [docs/PROOF.md](docs/PROOF.md).
+- **Live demo:** https://usefullhouse.vercel.app (QDay Aevum testnet, test tUSD8)
+- **Contract:** FullHouse [`0xd06bcC42EC9Ce7BD5aedebD4C6d9D870713458e4`](https://explorer-test.qday.info/address/0xd06bcC42EC9Ce7BD5aedebD4C6d9D870713458e4) on Aevum testnet (chain 44005). Immutable: no owner, no admin, no upgrade path.
+- **What a venue sees:** https://usefullhouse.vercel.app/venue/3
+- **On-chain evidence:** [docs/PROOF.md](docs/PROOF.md), every flow run live with its transactions
+- **Tests:** 60 Foundry unit tests and 5 invariants for FullHouse; 17 of 17 negative controls caught
+- Jump to: [Submission checklist](#submission-checklist), [Claims to code](#claims-to-code), [Safety, trust and controls](#safety-trust-and-controls), [Verify it yourself](#verify-it-yourself)
+
+![The desktop view: a short guide and the "View as" switch beside a live phone showing a full booking at Sixth Row Cinema, stamped Full house, with the seat the organiser covered and the friend who paid it back](docs/assets/desktop-booking.png)
+
+> Built for the QDay Aevum Builder Challenge #1 (16 November to 11 December 2026). It runs on Aevum testnet with
+> the tUSD8 test token. It hasn't been audited. Don't use it with real funds.
+
+## Submission checklist
+
+| Requirement | Proof |
+| --- | --- |
+| Open-source code | This repository, MIT licensed. Contract: [`contracts/src/FullHouse.sol`](contracts/src/FullHouse.sol). App: [`web/`](web/). SDK: [`packages/fullhouse/`](packages/fullhouse/). |
+| Aevum integration | FullHouse is deployed on Aevum testnet at `0xd06bcC42EC9Ce7BD5aedebD4C6d9D870713458e4` and settles in tUSD8 with EIP-3009 signed payments. Live runs with transaction hashes: [docs/PROOF.md](docs/PROOF.md). |
+| Live deployment | https://usefullhouse.vercel.app, on Aevum testnet. Setup to run it yourself: [Run it locally](#run-it-locally). |
+| Documentation | The problem: above. Architecture and workflows: [How it works](#how-it-works). Technologies: [Built with](#built-with). Third-party licences: [NOTICE.md](NOTICE.md). |
 
 ## Try it
 
-Open the app, then pick who you are with **Switch** (on a phone) or **View as** (on a desktop):
+Open the [live demo](https://usefullhouse.vercel.app) and pick who you are with **Switch** (on a phone) or **View
+as** (on a desktop):
 
-- **Demo people (Nanret, Musa, Ada).** Test wallets whose keys this app's server holds, so you can try every role
-  without a wallet. Open a booking as Nanret, pay seats as Musa and Ada, and watch the Full house stamp land when
-  the last seat is in. They hold a little test tUSD8 and are rate-limited.
+- **Demo people (Nanret, Musa, Ada).** Test wallets whose keys the app's server holds, so you can play every role
+  without a wallet. They hold a little test tUSD8 and are rate-limited.
 - **Your own wallet.** Connect MetaMask (or any browser wallet) on QDay Aevum testnet. You sign every payment
-  yourself and never need the gas token: Full House's relayer sends the transaction. You need test tUSD8 from the
+  yourself and never need the gas token: Full House's relayer sends the transaction. Get test tUSD8 from the
   [QDay faucet](https://faucet.qday.info/en).
 
-Everything runs on testnet with the tUSD8 test token. Nothing here is real money.
+1. **Open a booking** as Nanret at Sixth Row Cinema. Nanret pays her own seat as she opens it.
+2. **Pay seats** as Musa and Ada from the same page. When the last seat is paid, the Full house stamp lands and the
+   cinema is paid in that same transaction. The card links the transaction.
+3. **Let one run out.** Open a booking at the Last-Minute Escape Room (2-minute hold) and leave a seat empty. When
+   the hold ends, anyone can press **Refund everyone**, and every payer gets their money back in one transaction.
+4. **Cover and get paid back.** At a venue that allows it, the organiser can cover the missing seats to confirm the
+   booking now, tag the friend who owes for one, and that friend settles it in one tap.
+5. **See the venue's side** at [`/venue/3`](https://usefullhouse.vercel.app/venue/3): its bookings, each payout
+   with the transaction that paid it, and a "Book as a group" link and button for the venue's own site.
 
-**What a venue sees: `/venue/3`.** Sixth Row Cinema's page lists its
-bookings and each payout with the transaction that paid it, plus a "Book as a group" link
-(`/new?venue=3`) and a copyable button for the venue's own site. Any venue registered on the contract gets the same
-page and link.
+<p>
+  <img src="docs/assets/phone-open.png" alt="An open booking on a phone: Sixth Row Cinema, 1 of 4 seats paid, the organiser's seat filled in brass under a curved screen line, and a Share the link button" width="300">
+  &nbsp;
+  <img src="docs/assets/phone-venue.png" alt="The venue page on a phone: Sixth Row Cinema's hold window, payout wallet, and its Book as a group link with a copy button" width="300">
+</p>
+
+## Claims to code
+
+Every rule below is enforced by the contract, not the app. Code is in
+[`contracts/src/FullHouse.sol`](contracts/src/FullHouse.sol); tests are in
+[`contracts/test/FullHouse.t.sol`](contracts/test/FullHouse.t.sol),
+[`ReviewRegressions.t.sol`](contracts/test/ReviewRegressions.t.sol) and
+[`invariant/FullHouseInvariant.t.sol`](contracts/test/invariant/FullHouseInvariant.t.sol).
+
+| Claim | Where it is enforced | Test that proves it |
+| --- | --- | --- |
+| The venue is paid in the same transaction as the last seat, exactly once | `paySeat` confirms the booking when the last seat is in and transfers the whole amount to the payout | `test_pay_lastSeatPaysVenueInSameTx`, `invariant_2_venuePaidExactlyOnceWhenFull` |
+| Every share in escrow is accounted for, and none leaks | Seat money is held per payer until it is paid out or refunded | `invariant_1_escrowFullyAccounted`, `invariant_5_noShareLeaks` |
+| If the hold runs out, anyone can refund everyone in one transaction | `expire`, callable by anyone after the deadline | `test_expire_refundsEveryoneInOneTx`, `test_expire_reverts` |
+| No seat can be paid after the deadline | `paySeat` checks the deadline fixed at creation | `test_pay_revertsAtAndAfterDeadline`, `invariant_4_noPaymentAfterDeadline` |
+| A finished booking stays finished | Confirmed, expired and cancelled are final states | `invariant_3_finalStatesAreFinal`, `test_cancelledBookingCannotConfirm`, `test_confirmedBookingCannotExpire` |
+| Payers need no gas token | Payments are EIP-3009 `receiveWithAuthorization` signatures that a relayer submits | `test_pay_relayerSubmitsForPayer`; live, with a payer holding 0 tQDAY: [PROOF §0](docs/PROOF.md) |
+| A payment signature works for one booking and its exact terms | The seat nonce commits to a hash of the booking's terms, not just its number | `test_pay_signatureBoundToOneBooking`, `test_review_F1_seatSignatureForFutureIdCannotFillAnotherBooking`, `test_review_F1_seatSignatureBoundToTermsNotJustId` |
+| A venue can't change its terms or payout after the organiser signs | The create nonce binds the venue's hold window, cover rule and payout; payout is fixed at creation | `test_review_F3_venueCannotChangeTermsAfterOrganiserSigns`, `test_review_F3_payoutChangeAfterSigningAlsoInvalidates`, `test_review_payoutFixedAtCreation` |
+| Cancelling refunds straight away | `cancelSeat` refunds the friend; `cancelBooking` refunds every payer | `test_cancelSeat_refundsAndReopens`, `test_cancelBooking_refundsEveryone` |
+| Signed actions can't be replayed or altered | `executeAction`: EIP-712, per-signer nonce, deadline, booking hash | `test_action_replayOfUsedActionFails`, `test_action_replayWithBumpedNonceFails`, `test_action_tamperedFieldsFail`, `test_action_wrongSignerFails` |
+| Covering seats and IOUs: the friend's repayment goes to the organiser | `coverRemaining`, `assignIou`, `settleIou` | `test_cover_paysRestAndConfirms`, `test_iou_assignAndSettle`, `test_iou_wrongSignerCannotSettle` |
+| One blocked payer can't hold up everyone else's refund | A refund that fails becomes a credit the payer can claim later | `test_refund_blacklistedPayerGetsCreditOthersStillRefunded` |
+
+## Safety, trust and controls
+
+- **The contract can't be changed.** FullHouse has no owner, no admin and no upgrade path. The deployed bytecode
+  matches a local build of commit `0e4cb61` byte for byte, apart from its immutables ([PROOF.md](docs/PROOF.md)).
+- **Money only moves the ways listed above.** A seat payment goes to escrow. From there it can only go to the
+  venue's payout (fixed when the booking was created) when the booking is full, or back to the payer. An IOU
+  repayment goes to the organiser.
+- **The relayer can't take or redirect funds.** It only submits signatures the payer made for an exact amount, to
+  this contract, for one booking. It can refuse to submit a cancel, but anyone can call `expire`, so a relayer that
+  censors can at worst delay a refund to the booking's deadline.
+- **The relayer simulates every transaction before sending it** and refuses anything that would revert. It
+  rate-limits per IP and per signer, caps each signer per day, and in production refuses requests unless the host
+  says which header carries the real client IP ([`web/.env.example`](web/.env.example)).
+- **Tests that test the rules.** [`contracts/test/negative-controls.sh`](contracts/test/negative-controls.sh) breaks
+  the contract on purpose, one rule at a time, and checks that the test written for that rule fails. All 17
+  mutations are caught. One earlier run found a gap: dropping the nonce from the signed digest passed every test,
+  so `test_action_replayWithBumpedNonceFails` was added.
+- **Reviewed before deploy.** A security review of the contract before its only deployment found one medium and two
+  low issues (a seat signature that could fill another booking, a counter that could overflow after 256 cancels, and
+  venue terms that could change after signing). All three were fixed and have regression tests in
+  [`ReviewRegressions.t.sol`](contracts/test/ReviewRegressions.t.sol). A review of the relayer found four medium
+  issues and one low, all fixed.
+
+**Status: built, held by the server, not solved.**
+
+- **Built and live on testnet:** the contract and every flow above, the relayer, the app on phones and desktop, and
+  the venue page.
+- **Held by the server:** the demo people's keys, so anyone can try every role without a wallet. They are throwaway
+  test wallets with a little tUSD8. Your own wallet signs everything itself.
+- **Not solved:** no external audit. The relayer's rate limits live in memory per server instance, which is fine
+  for a testnet demo and not for production. Venue names aren't unique on-chain, so a venue's link pins its number.
+
+## How it works
+
+**One contract, one SDK, one app.**
+
+- **[`FullHouse.sol`](contracts/src/FullHouse.sol)** holds venues (payout address, hold window, whether organisers
+  can cover seats) and bookings (seat price, seats, deadline, who paid). It takes payments as tUSD8 EIP-3009
+  `receiveWithAuthorization` signatures, and other actions (cancel, tag an IOU) as EIP-712 signed messages, so no
+  one but the relayer ever needs gas.
+- **[`packages/fullhouse`](packages/fullhouse/)** is a TypeScript SDK: the ABI, the deployment, and functions that
+  build exactly what each person signs.
+- **[`web/`](web/)** is a Next.js app. Phones get the app full screen; desktops see it inside a live phone frame.
+  `/api/relay` checks and sends signed requests; `/api/demo` signs as a demo person. Everything shown is read from
+  the chain.
+
+**Workflows.**
+
+1. **Open.** The organiser picks a venue, seats and price, and signs two things: the booking's terms and the payment
+   for their own seat. The relayer sends `createBooking`. The hold deadline is set from the venue's hold window.
+2. **Pay.** A friend opens the link and signs a payment of exactly one seat. The relayer sends `paySeat`, and the
+   seat money is held in the contract.
+3. **Confirm.** The payment that fills the last seat also sends the whole amount to the venue's payout, in the same
+   transaction.
+4. **Expire.** If the deadline passes first, anyone calls `expire`, which refunds every payer in one transaction.
+5. **Cancel.** A friend can cancel their seat (refunded at once, the seat reopens); the organiser can cancel the
+   whole booking (everyone refunded).
+6. **Cover and IOU.** Where the venue allows it, the organiser pays the missing seats to confirm now, tags who owes
+   for them, and each friend settles straight to the organiser.
+
+## Verify it yourself
+
+**Run the tests.** You need [Foundry](https://getfoundry.sh).
+
+```sh
+git clone https://github.com/Sammy949/full-house
+cd full-house/contracts
+forge test --no-match-path "test/fork/*"    # expect: 73 passed. Forge counts the 5 invariants as one suite; 11 are the kit's Checkout
+bash test/negative-controls.sh              # expect: 17 caught, 0 missed
+```
+
+**Check the transactions.** These are from [docs/PROOF.md](docs/PROOF.md); open each on the explorer.
+
+| What | Transaction |
+| --- | --- |
+| A payer with 0 tQDAY pays 0.5 tUSD8 through the relayer | [`0x32f9e472…53e0a5`](https://explorer-test.qday.info/tx/0x32f9e4723de7cddf5b3e115ac0bcdf4b321cc8a76d11b70b5950a0c9cd53e0a5) |
+| The last seat is paid and the venue receives 0.2 tUSD8 in the same transaction | [`0x50998800…6c7c9e`](https://explorer-test.qday.info/tx/0x5099880dd45d691f3366444a212573469d016e348d9ac3db91060851d36c7c9e) |
+| The hold runs out; both payers are refunded in one transaction | [`0x8e9917ad…6897c2`](https://explorer-test.qday.info/tx/0x8e9917adc7ef4019ff48150a1db5210aeef024548eeafde2038c4e226f6897c2) |
+| The organiser covers the missing seat and the venue is paid | [`0x4f713676…7e9ab3`](https://explorer-test.qday.info/tx/0x4f713676a3b31e81520622271c445b70fc9e0e729e61ff6b17225e46dc7e9ab3) |
+| The friend settles the IOU, straight to the organiser | [`0xb6b6cc32…fe6149`](https://explorer-test.qday.info/tx/0xb6b6cc3280f5bba8327b3db83ce9ceb1be5b6795d4293a300ebe287e29fe6149) |
+
+You can make fresh ones on the [live demo](https://usefullhouse.vercel.app); every action links its transaction.
 
 ## Business model
 
 Venues pay Full House a fee on bookings. The contract live on testnet takes no fee: adding one means a new
 deployment, which we chose not to do during the challenge.
 
-## Next: embedded wallets
+## Next
 
-Today a friend needs a browser wallet, or uses a demo person. The next step is an embedded wallet, so a friend can
-pay their seat from the shared link with only an email or passkey. Not built yet.
+- **Embedded wallets.** Today a friend needs a browser wallet, or uses a demo person. With an embedded wallet a
+  friend could pay their seat from the shared link with only an email or a passkey.
+- **Rate limits in a shared store,** so they hold across server instances.
 
 ## Run it locally
 
@@ -50,14 +187,19 @@ Each variable is explained in [web/.env.example](web/.env.example). Use fresh te
 
 ```sh
 pnpm example topup-demo      # demo people's balances, the cast commands to top them up, relayer gas
-pnpm build && pnpm --filter web start
+pnpm build && TRUSTED_IP_HEADER=x-forwarded-for pnpm --filter web start
 ```
 
-Record from the production build: the dev server adds its own badge to the screen. In production the relayer stays
-off until `TRUSTED_IP_HEADER` names your host's client-IP header (see web/.env.example). For a recording on
-your own machine, `TRUSTED_IP_HEADER=x-forwarded-for pnpm --filter web start` is enough. Its rate limits are kept in
-memory per server process, so on a serverless host each instance counts on its own. That is fine for a testnet demo
-with small, refillable balances; a real deployment would keep them in a shared store.
+Present from the production build: the dev server adds its own badge to the screen. In production the relayer stays
+off until `TRUSTED_IP_HEADER` names your host's client-IP header (see web/.env.example); on your own machine,
+`x-forwarded-for` is enough.
+
+## Built with
+
+Solidity 0.8.26 (Shanghai) with [Foundry](https://getfoundry.sh) and [OpenZeppelin Contracts](https://github.com/OpenZeppelin/openzeppelin-contracts);
+[viem](https://viem.sh), [wagmi](https://wagmi.sh) and [RainbowKit](https://www.rainbowkit.com);
+[Next.js](https://nextjs.org) and [TanStack Query](https://tanstack.com/query); the [Geist](https://vercel.com/font)
+typeface; hosted on [Vercel](https://vercel.com). Versions and licences: [NOTICE.md](NOTICE.md).
 
 ## Built on the Aevum Starter Kit
 
