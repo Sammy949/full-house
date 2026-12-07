@@ -19,7 +19,7 @@ function StatusIcons() {
  * The phone is sized in CSS (no JS), so it paints at its final size and never moves after hydration.
  * Phones (≤ 860px): the frame and caption dissolve (display: contents / none), so the app runs full screen.
  */
-export function PhoneStage({ title, lede, tips, children }: { title: string; lede: string; tips: string[]; children: ReactNode }) {
+export function PhoneStage({ title, lede, tips, children }: { title: string; lede: string; tips: ReactNode[]; children: ReactNode }) {
   return (
     <div className="stage">
       <div className="stage-row">
@@ -30,8 +30,11 @@ export function PhoneStage({ title, lede, tips, children }: { title: string; led
         <h1 title={title}>{title}</h1>
         <p className="lede">{lede}</p>
         <ul className="tips">
-          {tips.map((t) => (
-            <li key={t}>{t}</li>
+          {tips.map((t, i) => (
+            // A span, so a tip with a link in it stays one line of text inside the flex row.
+            <li key={i}>
+              <span>{t}</span>
+            </li>
           ))}
         </ul>
         <ViewAs />

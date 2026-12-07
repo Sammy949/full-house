@@ -10,7 +10,14 @@ import { PhoneStage } from "@/components/Phone";
 import { useMyBookings, useVenues, type BookingSummary } from "@/lib/reads";
 
 const TIPS = [
-  "Open a booking as Nanret, then pay seats as Musa and Ada.",
+  <>
+    Start where a friend would, on a venue&apos;s own site: the{" "}
+    <Link href="/demo/sixth-row-cinema" className="inline-link">
+      demo cinema
+    </Link>
+    .
+  </>,
+  "Or open a booking as Nanret here, then pay seats as Musa and Ada.",
   "Or connect your own wallet: you sign every payment, and you never need gas.",
   "Everything here is on QDay Aevum testnet with the tUSD8 test token.",
 ];
@@ -89,6 +96,11 @@ function VenueSheet({ onClose }: { onClose: () => void }) {
               ))}
         </div>
       )}
+      <div className="center" style={{ marginTop: 8 }}>
+        <Link href="/demo/sixth-row-cinema" className="textlink">
+          See a venue&apos;s own site (demo cinema)
+        </Link>
+      </div>
     </Sheet>
   );
 }

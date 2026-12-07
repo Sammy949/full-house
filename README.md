@@ -12,10 +12,11 @@ seat. If the venue's hold window runs out first, everyone is refunded.
 - **For venues:** a link or a button for their own site, terms they set (how long seats are held, whether an
   organiser may cover missing seats), and payment in full or not at all. Developers can build the same checkout into
   their own site with the [SDK](#build-it-into-your-own-checkout-sdk).
-- **Live demo:** https://usefullhouse.vercel.app (QDay Aevum testnet, test tUSD8)
+- **Start here, as a friend would:** https://usefullhouse.vercel.app/demo/sixth-row-cinema, a made-up cinema's site.
+  Press "Book as a group" on any screening.
+- **The app itself:** https://usefullhouse.vercel.app (QDay Aevum testnet, test tUSD8)
 - **Contract:** FullHouse [`0xd06bcC42EC9Ce7BD5aedebD4C6d9D870713458e4`](https://explorer-test.qday.info/address/0xd06bcC42EC9Ce7BD5aedebD4C6d9D870713458e4) on Aevum testnet (chain 44005). Immutable: no owner, no admin, no upgrade path.
 - **What a venue sees:** https://usefullhouse.vercel.app/venue/3
-- **A venue's own site (made-up demo cinema):** https://usefullhouse.vercel.app/demo/sixth-row-cinema, with the "Book as a group" buttons a venue copies from its page
 - **On-chain evidence:** [docs/PROOF.md](docs/PROOF.md), every flow run live with its transactions
 - **Tests:** 60 Foundry unit tests and 5 invariants for FullHouse; 17 of 17 negative controls caught
 - Jump to: [Submission checklist](#submission-checklist), [Claims to code](#claims-to-code), [Safety, trust and controls](#safety-trust-and-controls), [Verify it yourself](#verify-it-yourself)
