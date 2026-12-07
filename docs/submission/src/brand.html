@@ -47,6 +47,7 @@
   .ranout    { background-image: url(captures/hold-ran-out.png); }
   .refunded  { background-image: url(captures/refunded.png); }
   .venue     { background-image: url(captures/venue.png); }
+  .site      { background-image: url(captures/venue-site.png); }
 
   .word { font-weight: 600; letter-spacing: -0.01em; }
   h1 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.02; text-wrap: balance; }
@@ -157,8 +158,8 @@
   <div class="phone open"    style="--s:.54;left:642px;top:220px"></div>
   <div class="phone pay"     style="--s:.54;left:1102px;top:220px"></div>
   <div class="caps" style="position:absolute;left:182px;top:893px">
-    <p><b>Start.</b> Organise a night out, or pick which friend you are and pay your seat.</p>
-    <p><b>Open.</b> Nanret opens a booking at the cinema, paying for the first seat in the same step.</p>
+    <p><b>Start.</b> Organise a night out, pay your seat as one of the friends, or run a venue.</p>
+    <p><b>Open.</b> Nanret opens a booking for a screening, paying for the first seat in the same step.</p>
     <p><b>Pay.</b> Musa signs for one seat from the link, with no gas token. The relayer sends it.</p>
   </div>
 </section>
@@ -182,24 +183,25 @@
   </div>
 </section>
 
-<!-- ============ SCREENSHOT 3: the venue's side (two phones + text) ============ -->
+<!-- ============ SCREENSHOT 3: it starts on the venue's own site (window + two phones) ============ -->
 <section class="art paper" id="shot-venue" style="width:1600px;height:1000px" hidden>
-  <div style="position:absolute;left:182px;top:76px;display:flex;align-items:center;gap:12px">
-    <svg class="mark" style="width:26px;height:33px;color:var(--on-paper)"><use href="#m"/></svg>
-    <span class="word" style="font-size:20px">Full House</span>
+  <div style="position:absolute;left:120px;top:76px">
+    <div style="display:flex;align-items:center;gap:12px">
+      <svg class="mark" style="width:26px;height:33px;color:var(--on-paper)"><use href="#m"/></svg>
+      <span class="word" style="font-size:20px">Full House</span>
+    </div>
+    <h1 style="font-size:44px;margin-top:24px">It starts on the venue's own site</h1>
   </div>
-  <div style="position:absolute;left:182px;top:330px;width:500px">
-    <h1 style="font-size:44px">The venue sets the terms</h1>
-    <p class="sub" style="font-size:20px;color:var(--on-paper-soft);margin-top:24px">
-      Each venue sets how long it holds seats and whether organisers may cover missing ones. Those terms and its payout
-      are fixed into every booking when it opens.
-    </p>
-    <p class="sub" style="font-size:20px;color:var(--on-paper-soft);margin-top:18px">
-      Its page lists every booking and the transaction that paid it, with a "Book as a group" link for its own site.
-    </p>
+  <div class="window" style="left:120px;top:236px;width:800px;height:500px"><img src="captures/venue-site.png" style="width:800px" alt=""></div>
+  <div class="phone new"   style="--s:.55;left:880px;top:206px"></div>
+  <div class="phone venue" style="--s:.55;left:1220px;top:206px"></div>
+  <div style="position:absolute;left:120px;top:768px;width:640px;font-size:17px;line-height:1.45;color:var(--on-paper-soft)">
+    <p><b style="color:var(--on-paper);font-weight:600">The venue's site.</b> Each screening has a "Book as a group" button, copied from the venue's Full House page. This cinema is made up for the demo.</p>
   </div>
-  <div class="phone new"   style="--s:.6;left:742px;top:135px"></div>
-  <div class="phone venue" style="--s:.6;left:1112px;top:135px"></div>
+  <div class="caps" style="position:absolute;left:880px;top:893px;grid-template-columns:repeat(2,321px);column-gap:19px">
+    <p><b>Open.</b> The screening and seat price come filled in.</p>
+    <p><b>The venue's page.</b> Its terms, payouts and its link.</p>
+  </div>
 </section>
 
 <!-- ============ SCREENSHOT 4: the desktop stage, downscaled ============ -->
