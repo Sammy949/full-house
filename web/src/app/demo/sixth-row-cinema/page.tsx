@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { fmt } from "@/components/Booking";
+import { listedPrice } from "@/lib/listedPrices";
 import { useVenue } from "@/lib/reads";
 
 /**
@@ -9,7 +11,7 @@ import { useVenue } from "@/lib/reads";
  * Labelled as a demo throughout; the cinema, films and times are invented.
  */
 const VENUE_ID = 3n; // Sixth Row Cinema on Aevum testnet (contracts/script/DeployFullHouse.s.sol)
-const PRICE = "0.10";
+const PRICE = fmt(listedPrice(VENUE_ID) ?? 100_000n); // its listed price (an app setting), passed to the form as ?price=
 
 const SHOWS = [
   { film: "The Long Interval", about: "Drama · 1 h 52 min", times: ["Fri 7pm", "Sat 8:30pm"] },

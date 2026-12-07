@@ -322,9 +322,14 @@ in full. The fee would also cover the relayer's gas. The contract deployed for t
   memory per server instance.
 - **The venues are simulated.** Sixth Row Cinema and the others are demo venues registered on testnet, with payouts
   to a test wallet. No real venue has used it.
-- **The venue doesn't set the seat price on-chain.** The organiser chooses it; a venue's link can only suggest one
-  (`?price=`). Before honouring a booking, the venue checks the amount on its page, which lists every booking's
-  total. A per-venue price is the obvious next contract change.
+- **The venue doesn't set the seat price on-chain.** The organiser chooses it when opening a booking; a venue's link
+  can only suggest one. The contract then holds everyone to that price, so nobody can change it after the fact. The
+  venue can't refuse a booking on-chain: when the last seat is paid, it receives exactly what the booking says. So it
+  should check each booking's terms on its venue page, and handle a mismatch off-chain, the way a merchant would an
+  underpaid invoice. Two app behaviours help, and neither is an on-chain rule: a venue's link carries its listed price
+  (`?price=`), which the booking form shows fixed; and the venue page flags any booking whose seat price differs from
+  the venue's listed price. Listed prices are an app setting
+  ([`web/src/lib/listedPrices.ts`](web/src/lib/listedPrices.ts)), one per venue, and anyone can edit a URL.
 - **No fee in the contract.** The business model above is planned, not built.
 - **Embedded wallets aren't built.** A friend needs a browser wallet or a demo person.
 - **Not audited.** It had an internal review before deploy, not an external audit.
@@ -338,6 +343,9 @@ in full. The fee would also cover the relayer's gas. The contract deployed for t
 - **Embedded wallets.** Today a friend needs a browser wallet, or uses a demo person. With an embedded wallet a
   friend could pay their seat from the shared link with only an email or a passkey.
 - **Rate limits in a shared store,** so they hold across server instances.
+- **Venue-signed prices.** The venue signs its price and terms, and the contract only accepts bookings that match a
+  valid venue signature, which moves price control on-chain. Alongside it, a venue-side cancel, so a venue can refuse
+  a booking before it fills and everyone is refunded.
 - **Agents as organisers.** Because the SDK returns exactly what a person signs, an assistant could open a group
   booking for its user, and only that user's signature would move their money. Not built.
 

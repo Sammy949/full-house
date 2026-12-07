@@ -32,10 +32,16 @@ function NewBooking() {
   const venue = active.find((v) => `${v.id}` === chosen);
   const [seats, setSeats] = useState(4);
   // A venue's link can carry the screening and its ticket price: /new?venue=3&ref=Screen%201%2C%20Fri%207pm&price=0.10
-  const [price, setPrice] = useState(() => {
+  // The price from the venue's own link is shown fixed while that venue is chosen, so an organiser coming from the
+  // venue's site can't change it by accident. An app behaviour, not an on-chain rule: anyone can edit the URL, and the
+  // contract accepts any price the organiser signs (README, Honest limits).
+  const linkPrice = (() => {
     const p = search.get("price");
-    return p && /^\d{1,6}(\.\d{1,6})?$/.test(p) ? p : "0.10";
-  });
+    return p && /^\d{1,6}(\.\d{1,6})?$/.test(p) ? p : null;
+  })();
+  const [typedPrice, setPrice] = useState(linkPrice ?? "0.10");
+  const priceLocked = linkPrice !== null && wanted !== null && chosen === wanted;
+  const price = priceLocked ? linkPrice : typedPrice;
   const [ref, setRef] = useState(() => search.get("ref")?.trim().slice(0, 32) || "Screen 1, Fri 7pm");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -115,8 +121,15 @@ function NewBooking() {
 
       <label className="field">
         <span>Price per seat (tUSD8)</span>
-        <input name="price" value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" autoComplete="off" />
-        {units && <small>{fmt(units * BigInt(seats))} tUSD8 for all {seats} seats</small>}
+        {priceLocked ? (
+          <input name="price" value={price} readOnly aria-describedby="price-note" className="fixed" />
+        ) : (
+          <input name="price" value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" autoComplete="off" />
+        )}
+        <small id="price-note">
+          {priceLocked && venue ? `Set by ${venue.name}. ` : ""}
+          {units ? `${fmt(units * BigInt(seats))} tUSD8 for all ${seats} seats` : ""}
+        </small>
       </label>
 
       <button type="button" className="primary" disabled={busy} onClick={open}>

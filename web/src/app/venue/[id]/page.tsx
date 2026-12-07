@@ -9,6 +9,7 @@ import { fmt } from "@/components/Booking";
 import { SwitchSheet } from "@/components/Identity";
 import { PhoneStage } from "@/components/Phone";
 import { useNetwork } from "@/lib/network";
+import { listedPrice } from "@/lib/listedPrices";
 import { usePayoutTx, useVenue, useVenueBookings, type Status, type Venue, type VenueBooking } from "@/lib/reads";
 
 const TIPS = [
@@ -89,13 +90,21 @@ export default function VenuePage() {
   );
 }
 
+/** The venue's listed price rides on its link, where the booking form shows it fixed (an app behaviour). */
+const linkPriceParam = (id: bigint) => {
+  const p = listedPrice(id);
+  return p === undefined ? "" : `&price=${fmt(p)}`;
+};
+
 function VenueBody({ v }: { v: Venue | undefined }) {
   const { net } = useNetwork();
   const { copied, copy } = useCopy();
   // From the route, not the loaded venue, so the link is there from the first paint (no shift).
-  const isDemoCinema = useParams<{ id: string }>().id === "3";
+  const routeId = useParams<{ id: string }>().id;
+  const isDemoCinema = routeId === "3";
+  const listed = listedPrice(routeId);
   const bookings = useVenueBookings(v?.id);
-  const link = v && typeof window !== "undefined" ? `${location.origin}/new?venue=${v.id}` : "";
+  const link = v && typeof window !== "undefined" ? `${location.origin}/new?venue=${v.id}${linkPriceParam(v.id)}` : "";
   const snippet = `<a href="${link}" style="display:inline-block;padding:12px 20px;border-radius:12px;background:#140c0e;color:#f3eae6;font:600 16px system-ui,sans-serif;text-decoration:none">Book as a group</a>`;
   // Cancelled bookings are left out (everyone was refunded, nothing happened at the venue); each still opens by its link.
   const list = (bookings.data ?? []).filter((b) => b.status !== "cancelled");
@@ -113,6 +122,15 @@ function VenueBody({ v }: { v: Venue | undefined }) {
           <span className="who">Organisers can cover seats</span>
           <span className="state">{v ? (v.allowBackstop ? "Yes" : "No") : <span className="skel-text">Yes</span>}</span>
         </div>
+        {listed !== undefined && (
+          <div className="row">
+            <span className="who">
+              Listed seat price
+              <small>An app setting, not on-chain. Bookings at another price are flagged below.</small>
+            </span>
+            <span className="state">{fmt(listed)} tUSD8</span>
+          </div>
+        )}
         <div className="row">
           <span className="who">Paid to</span>
           <span className="state mono" translate="no">
@@ -131,7 +149,7 @@ function VenueBody({ v }: { v: Venue | undefined }) {
 
       <h2 className="section-h">Book as a group</h2>
       <p className="under" style={{ textAlign: "left", marginTop: 0 }}>
-        Put this link on your site or tickets. It opens a group booking here with {v ? v.name : "your venue"} already chosen.
+        Put this link on your site or tickets. It opens a group booking here with {v ? v.name : "your venue"} already chosen{listed !== undefined ? " and your listed price fixed" : ""}.
       </p>
       <p className="mono link-box" translate="no">
         {link || <span className="skel-text">https://fullhouse/new?venue=3</span>}
@@ -177,6 +195,11 @@ function VenueBody({ v }: { v: Venue | undefined }) {
                 <small>
                   {b.status === "expired" || b.status === "cancelled" ? "Everyone refunded" : `${b.status === "confirmed" ? b.seats : b.paidSeats} of ${b.seats} paid`} · {fmt(b.seatPrice * BigInt(b.seats))} tUSD8
                 </small>
+                {listed !== undefined && b.seatPrice !== listed && (
+                  <small className="price-flag">
+                    {fmt(b.seatPrice)} a seat · your listed price is {fmt(listed)}
+                  </small>
+                )}
               </span>
               <span className="state">
                 <span className={`dot ${b.status === "confirmed" || b.status === "open" ? "ok" : "bad"}`} aria-hidden="true" />
