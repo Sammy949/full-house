@@ -1,0 +1,16 @@
+# Deploys upload only what the web app builds from. Everything else (contracts, notes, scripts, every .env) stays local.
+/*
+!/package.json
+!/pnpm-lock.yaml
+!/pnpm-workspace.yaml
+!/web
+!/packages
+!/examples
+/examples/*
+!/examples/package.json
+
+**/node_modules
+**/.next
+**/.env*
+!**/.env.example
+**/.vercel
