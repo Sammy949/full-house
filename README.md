@@ -28,7 +28,9 @@ is refunded.
 | Open-source code | This repository, MIT licensed. Contract: [`contracts/src/FullHouse.sol`](contracts/src/FullHouse.sol). App: [`web/`](web/). SDK: [`packages/fullhouse/`](packages/fullhouse/). |
 | Aevum integration | FullHouse is deployed on Aevum testnet at `0xd06bcC42EC9Ce7BD5aedebD4C6d9D870713458e4` and settles in tUSD8 with EIP-3009 signed payments. Live runs with transaction hashes: [docs/PROOF.md](docs/PROOF.md). |
 | Live deployment | https://usefullhouse.vercel.app, on Aevum testnet. Setup to run it yourself: [Run it locally](#run-it-locally). |
-| Documentation | The problem: above. Architecture and workflows: [How it works](#how-it-works). Technologies: [Built with](#built-with). Third-party licences: [NOTICE.md](NOTICE.md). |
+| Documentation | The problem: above, with [evidence](#evidence-and-prior-art). Architecture and workflows: [How it works](#how-it-works). Aevum specifics: [Aevum integration](#aevum-integration). Reproduce it: [Reproduce on a local fork](#reproduce-on-a-local-fork). Limits: [Honest limits](#honest-limits). Technologies: [Built with](#built-with). Third-party licences: [NOTICE.md](NOTICE.md). |
+| Demo video | _Link added at submission._ |
+| Images | Logo, banners, cover and screenshots for the listing: [docs/submission/](docs/submission/). |
 
 ## Try it
 
@@ -114,6 +116,18 @@ Every rule below is enforced by the contract, not the app. Code is in
 
 ## How it works
 
+```mermaid
+flowchart LR
+  O([Organiser]) -- "opens a booking,<br/>signs terms + own seat" --> L[[Booking link]]
+  L --> F([Friends])
+  O -- signed request --> R
+  F -- "each signs one seat<br/>(no gas token)" --> R["Relayer<br/>/api/relay<br/>simulates, then pays gas"]
+  R -- "createBooking / paySeat /<br/>executeAction / expire" --> C{{"FullHouse contract<br/>escrow per payer"}}
+  C -- "receiveWithAuthorization<br/>pulls each share" --> T[(tUSD8)]
+  C -- "last seat paid:<br/>whole amount, same tx" --> V([Venue payout])
+  C -. "hold ran out or cancelled:<br/>refund every payer" .-> F
+```
+
 **One contract, one SDK, one app.**
 
 - **[`FullHouse.sol`](contracts/src/FullHouse.sol)** holds venues (payout address, hold window, whether organisers
@@ -140,6 +154,29 @@ Every rule below is enforced by the contract, not the app. Code is in
 6. **Cover and IOU.** Where the venue allows it, the organiser pays the missing seats to confirm now, tags who owes
    for them, and each friend settles straight to the organiser.
 
+## Aevum integration
+
+What Full House relies on from the platform, and where each is checked:
+
+- **tUSD8 EIP-3009 `receiveWithAuthorization`.** Every share enters the contract through a payer's signed
+  authorisation. Only FullHouse (the `to`) can submit it, so a signature seen in the mempool can't be redirected.
+  The relayer pays the gas, so payers never hold tQDAY. Probed live with a zero-gas wallet before any code was
+  written ([PROOF §0](docs/PROOF.md)).
+- **EIP-1271 smart accounts.** tUSD8 asks a contract payer to validate its own signature, so a smart account can pay
+  a seat on the normal `v, r, s` path. FullHouse checks its own signed actions with OpenZeppelin's
+  `SignatureChecker`, so the same account can cancel or settle. Both are tested against the real token on a fork:
+  `test_fork_smartAccountPaysSeatViaEip1271`, `test_fork_smartAccountRejectsStrangerSignature`.
+- **tUSD8's blacklist.** A refund to a blacklisted payer would revert and block everyone else's. It becomes a credit
+  instead, tested on the real token: `test_fork_realBlacklistBecomesRefundCredit`.
+- **Shanghai EVM.** Aevum has no Cancun opcodes. The contract is built with `evm_version = "shanghai"`, and
+  `make build` runs [`tools/check-shanghai.mjs`](tools/check-shanghai.mjs), which fails on `TLOAD`, `TSTORE`,
+  `MCOPY`, `BLOBHASH` or `BLOBBASEFEE` in any bytecode.
+- **1,000-block log limit.** Aevum's RPC rejects `eth_getLogs` over more than 1,000 blocks, so history is read in
+  chunks ([`packages/aevum/src/logs.ts`](packages/aevum/src/logs.ts), and the app's event lookups in
+  [`web/src/lib/reads.ts`](web/src/lib/reads.ts)).
+- **From the Aevum Starter Kit:** the chain config, EIP-3009 helpers, chunked log reader, relayer route and Shanghai
+  check. See [Built on the Aevum Starter Kit](#built-on-the-aevum-starter-kit).
+
 ## Verify it yourself
 
 **Run the tests.** You need [Foundry](https://getfoundry.sh).
@@ -163,10 +200,54 @@ bash test/negative-controls.sh              # expect: 17 caught, 0 missed
 
 You can make fresh ones on the [live demo](https://usefullhouse.vercel.app); every action links its transaction.
 
+## Evidence and prior art
+
+**The problem is common.** When Airbnb launched split payments in November 2017, built on its acquisition of Tilt,
+its own survey of 2,000 US adults found that 38% had not received all the money owed to them from a group trip. It
+had tested the feature with over 80,000 groups. To make it work, the organiser could hold a reservation for up to
+72 hours while the host's calendar stayed blocked
+([Airbnb, 28 Nov 2017](https://news.airbnb.com/airbnb-makes-group-travel-easy-with-global-launch-of-split-payments/)).
+Full House keeps the idea and shortens the cost to the venue: shares settle in seconds, the venue sets its own hold
+window (1 minute to 24 hours; the demo venues use 2 to 20 minutes), and the contract enforces all-or-nothing.
+
+**Merchants pay for group checkout.** FEVO sells group checkout for live events; its CEO reported an average group
+booking of 33 people, against about 2.7 tickets per customer on a site like Live Event
+([PYMNTS, 29 Nov 2017](https://www.pymnts.com/?p=438154); the company's own figures). Hands In, a UK provider founded
+in 2022, sells split payments to merchants through payment gateways such as
+[BridgerPay](https://ibsintelligence.com/ibsi-news/bridgerpay-adds-hands-ins-split-payments-for-optimised-checkout)
+and [AsiaPay](https://paydollar.com/en/handsin.html).
+
+**Where Full House differs.** Split-the-bill apps, card-based group checkouts and other on-chain group payments
+already exist; the mechanism isn't new. What is different here:
+
+- **Money is held, not promised.** Each share is in escrow the moment it's paid. A split-bill app records who owes
+  what. Here the venue is paid from money that is already there.
+- **The venue sets the window,** and gets the whole amount in one transfer or nothing. It never chases a share.
+- **The organiser has a backstop.** Where the venue allows it, they cover the missing seats and tag who owes, and
+  the repayment goes straight to them.
+- **No one but the relayer needs gas,** so a friend pays with the one token they hold.
+
 ## Business model
 
 **Planned, not built:** venues pay a small fee on each *confirmed* booking, so they only pay when they've been paid
 in full. The fee would also cover the relayer's gas. The contract deployed for this challenge takes no fee.
+
+## Honest limits
+
+- **IOUs are records, not enforceable debt.** The contract records who owes the organiser and lets them settle in
+  one tap. Nothing makes them pay.
+- **The relayer is a single hosted service.** If it is down, no one can pay or cancel through the app. Refunds
+  still happen: anyone with gas can call `expire` on the contract once the hold ends. Its rate limits live in
+  memory per server instance.
+- **The venues are simulated.** Sixth Row Cinema and the others are demo venues registered on testnet, with payouts
+  to a test wallet. No real venue has used it.
+- **No fee in the contract.** The business model above is planned, not built.
+- **Embedded wallets aren't built.** A friend needs a browser wallet or a demo person.
+- **Not audited.** It had an internal review before deploy, not an external audit.
+- **The token's issuer has power over it.** tUSD8's issuer can pause the token or blacklist addresses. A blacklisted
+  payer's refund becomes a credit, so the others are still refunded. While the token is paused, no seat can be paid,
+  and refunds become credits that can only be claimed once it is unpaused. A blacklisted venue payout can't be
+  paid, so its bookings can only run out and refund.
 
 ## Next
 
@@ -183,6 +264,41 @@ pnpm dev                             # http://localhost:3000
 ```
 
 Each variable is explained in [web/.env.example](web/.env.example). Use fresh test wallets only.
+
+| Variable | Where | Needed for |
+| --- | --- | --- |
+| `NEXT_PUBLIC_NETWORKS` | browser | Which chains the app offers: `aevum`, `fork`, `local`, comma-separated. Default `aevum`. |
+| `RELAYER_PRIVATE_KEY` | server | Turns the relayer on. A fresh test wallet with a little tQDAY; it never needs tUSD8. |
+| `TRUSTED_IP_HEADER` | server | Required in production: the header your host sets with the client IP (Vercel: `x-vercel-forwarded-for`). The relayer stays off without it. |
+| `DEMO_KEY_NANRET`, `DEMO_KEY_MUSA`, `DEMO_KEY_ADA` | server | Optional. Demo people anyone can play as. Throwaway test wallets with a little tUSD8. Blank hides them. |
+| `RELAYER_*`, `DEMO_PER_IP_PER_MINUTE` | server | Optional. Rate limits, gas caps and minimums; defaults are in `web/.env.example`. |
+| `NEXT_PUBLIC_FULLHOUSE_AEVUM`, `_FORK`, `_LOCAL` | browser | Optional. Contract address per chain. Aevum and fork default to the live deployment. |
+| `NEXT_PUBLIC_DEPLOY_BLOCK_AEVUM`, `_FORK` | browser | Optional. First block to scan for events, to load history faster. |
+| `NEXT_PUBLIC_WC_PROJECT_ID` | browser | Optional. WalletConnect for mobile wallets. Browser-extension wallets work without it. |
+| `NEXT_PUBLIC_REPO_URL` | browser | Optional. Where the header's GitHub link points. |
+| `NEXT_PUBLIC_UMAMI_SCRIPT_URL`, `NEXT_PUBLIC_UMAMI_WEBSITE_ID` | browser | Optional. Page-view analytics. With either blank, no script loads. |
+
+The scripts in [`examples/`](examples/) read `examples/.env` (see [`examples/.env.example`](examples/.env.example)):
+`RPC_URL`, and test keys `BUYER_KEY` (organiser), `FRIEND_KEY` and `RELAYER_KEY`.
+
+## Reproduce on a local fork
+
+A fork is a private copy of Aevum testnet with the real tUSD8 and the live FullHouse in it. You need
+[Foundry](https://getfoundry.sh), Node 22+ and pnpm, and no testnet funds.
+
+```sh
+make install                              # Solidity libs and JS packages
+make build                                # compiles, then checks the bytecode is Shanghai-safe
+make test                                 # unit tests, no network
+make test-fork                            # 12 tests on the real tUSD8 via a fork; about 10 minutes (the fork invariant is slow)
+make fork                                 # in another shell: Aevum copy at 127.0.0.1:8555, chain 440050
+make deal TO=<your test wallet> AMOUNT=10 # gives that wallet 10 tUSD8 and 10 tQDAY on the fork
+```
+
+Then run the app against the fork. In `web/.env.local` set `NEXT_PUBLIC_NETWORKS=fork` and a `RELAYER_PRIVATE_KEY`
+(anvil's public default keys are accepted on the fork only), run `pnpm dev`, and add the network to your wallet:
+RPC `http://127.0.0.1:8555`, chain ID 440050. The live contract and its venues are already on the fork, so you can
+open a booking straight away.
 
 ## Before a demo
 

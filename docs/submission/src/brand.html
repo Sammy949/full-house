@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Full House submission art</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!--
+  Every image in docs/submission comes from this page. Each <section> is one image: open
+  brand.html#<id> at the section's size and screenshot it (see ../README.md for the sizes and scales).
+  Phones are cropped from the app's own desktop stage, captured from the live site at 1440x900, 1.5x (captures/).
+-->
+<style>
+  /* Brand tokens, from web/src/app/globals.css */
+  :root {
+    --base: #140c0e; --card: #1f1517; --ink: #f3eae6; --ink-soft: #b5a49f;
+    --brass: #d4b27c; --brick: #d27a64;
+    --paper: #f3eae6; --paper-deep: #e9ddd7; --on-paper: #140c0e; --on-paper-soft: #6e5d58;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: transparent; }
+  body { font-family: Geist, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  .art { position: relative; overflow: hidden; }
+  .art[hidden] { display: none; }
+  .ink { background: radial-gradient(120% 90% at 78% 0%, #3a2420 0%, var(--base) 62%); color: var(--ink); }
+  .paper { background: var(--paper); color: var(--on-paper); }
+
+  /* The mark, from web/src/app/icon.svg, recoloured with currentColor. */
+  .mark { display: block; color: var(--brass); }
+
+  /* A phone cropped out of a 2160x1350 desktop stage capture: the device sits at 1083,66, 584x1217. */
+  .phone {
+    position: absolute; overflow: hidden;
+    width: calc(var(--s) * 584px); height: calc(var(--s) * 1217px);
+    border-radius: calc(var(--s) * 105px);
+    background-repeat: no-repeat;
+    background-size: calc(var(--s) * 2160px) calc(var(--s) * 1350px);
+    background-position: calc(var(--s) * -1083px) calc(var(--s) * -66px);
+  }
+  .paper .phone { box-shadow: 0 2px 4px rgba(20,12,14,.14), 0 36px 64px -28px rgba(20,12,14,.5); }
+  .ink .phone { box-shadow: 0 0 0 1px rgba(243,234,230,.06), 0 40px 80px -30px rgba(0,0,0,.8); }
+  .welcome   { background-image: url(captures/welcome.png); }
+  .new       { background-image: url(captures/new.png); }
+  .open      { background-image: url(captures/open.png); }
+  .pay       { background-image: url(captures/pay.png); }
+  .full      { background-image: url(captures/full-house.png); }
+  .ranout    { background-image: url(captures/hold-ran-out.png); }
+  .refunded  { background-image: url(captures/refunded.png); }
+  .venue     { background-image: url(captures/venue.png); }
+
+  .word { font-weight: 600; letter-spacing: -0.01em; }
+  h1 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.02; text-wrap: balance; }
+  .sub { line-height: 1.45; text-wrap: pretty; }
+  .caps { display: grid; grid-template-columns: repeat(3, 315px); column-gap: 145px; font-size: 17px; line-height: 1.45; }
+  .caps b { font-weight: 600; }
+  .paper .caps { color: var(--on-paper-soft); } .paper .caps b { color: var(--on-paper); }
+  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 99px; background: var(--brass); margin-right: 12px; vertical-align: 2px; }
+  .window { position: absolute; overflow: hidden; border-radius: 16px; }
+  .window img { display: block; }
+  .paper .window { box-shadow: 0 1px 2px rgba(20,12,14,.12), 0 28px 56px -26px rgba(20,12,14,.45); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="m" viewBox="0 0 38 48"><path fill="currentColor" d="m14.25 5c0 7.8701-6.37994 14.25-14.25 14.25v9.5h14.25v14.25h9.5c0-7.8701 6.3799-14.25 14.25-14.25v-9.5h-14.25v-14.25z"/></symbol>
+</svg>
+
+<!-- ============ LOGO: rounded tile on transparent ============ -->
+<section class="art" id="logo-tile" style="width:512px;height:512px" hidden>
+  <div class="ink" style="position:absolute;inset:0;border-radius:112px"></div>
+  <svg class="mark" style="position:absolute;left:166px;top:136px;width:180px;height:227px"><use href="#m"/></svg>
+</section>
+
+<!-- ============ LOGO: full-bleed dark square (survives circle crops) ============ -->
+<section class="art" id="logo-ink" style="width:512px;height:512px;background:var(--base)" hidden>
+  <svg class="mark" style="position:absolute;left:170px;top:142px;width:172px;height:217px"><use href="#m"/></svg>
+</section>
+
+<!-- ============ LOGO: full-bleed light square ============ -->
+<section class="art" id="logo-paper" style="width:512px;height:512px;background:var(--paper)" hidden>
+  <svg class="mark" style="position:absolute;left:170px;top:142px;width:172px;height:217px;color:var(--on-paper)"><use href="#m"/></svg>
+</section>
+
+<!-- ============ BANNER: dark, 3:1, two phones ============ -->
+<section class="art ink" id="banner-ink" style="width:1500px;height:500px" hidden>
+  <div style="position:absolute;left:84px;top:78px;width:720px">
+    <div style="display:flex;align-items:center;gap:14px">
+      <svg class="mark" style="width:38px;height:48px"><use href="#m"/></svg>
+      <span class="word" style="font-size:28px">Full House</span>
+    </div>
+    <h1 style="font-size:64px;margin-top:44px">Everyone pays their share.</h1>
+    <p class="sub" style="font-size:21px;color:var(--ink-soft);margin-top:22px;max-width:600px">
+      The venue is paid the moment the last seat is in, or everyone is refunded. Group bookings in tUSD8 on QDay Aevum.
+    </p>
+  </div>
+  <div class="phone full" style="--s:.46;left:900px;top:70px"></div>
+  <div class="phone pay"  style="--s:.46;left:1190px;top:70px"></div>
+</section>
+
+<!-- ============ BANNER: dark, 4:1 ============ -->
+<section class="art ink" id="banner-ink-wide" style="width:2000px;height:500px" hidden>
+  <div style="position:absolute;left:96px;top:78px;width:820px">
+    <div style="display:flex;align-items:center;gap:14px">
+      <svg class="mark" style="width:38px;height:48px"><use href="#m"/></svg>
+      <span class="word" style="font-size:28px">Full House</span>
+    </div>
+    <h1 style="font-size:68px;margin-top:44px">Everyone pays their share.</h1>
+    <p class="sub" style="font-size:22px;color:var(--ink-soft);margin-top:22px;max-width:640px">
+      The venue is paid the moment the last seat is in, or everyone is refunded. Group bookings in tUSD8 on QDay Aevum.
+    </p>
+  </div>
+  <div class="phone open" style="--s:.5;left:1050px;top:64px"></div>
+  <div class="phone pay"  style="--s:.5;left:1365px;top:64px"></div>
+  <div class="phone full" style="--s:.5;left:1680px;top:64px"></div>
+</section>
+
+<!-- ============ BANNER: light, 3:1, desktop stage ============ -->
+<section class="art paper" id="banner-paper" style="width:1500px;height:500px" hidden>
+  <div style="position:absolute;left:84px;top:78px;width:560px">
+    <div style="display:flex;align-items:center;gap:14px">
+      <svg class="mark" style="width:38px;height:48px;color:var(--on-paper)"><use href="#m"/></svg>
+      <span class="word" style="font-size:28px">Full House</span>
+    </div>
+    <h1 style="font-size:58px;margin-top:44px">Everyone pays their share.</h1>
+    <p class="sub" style="font-size:20px;color:var(--on-paper-soft);margin-top:20px">
+      The venue gets paid when it's a full house. Nobody fronts the bill.
+    </p>
+  </div>
+  <div class="window" style="left:700px;top:70px;width:1080px;height:675px"><img src="captures/full-house.png" style="width:1080px" alt=""></div>
+</section>
+
+<!-- ============ BANNER: light, 4:1, desktop stage ============ -->
+<section class="art paper" id="banner-paper-wide" style="width:2000px;height:500px" hidden>
+  <div style="position:absolute;left:96px;top:78px;width:660px">
+    <div style="display:flex;align-items:center;gap:14px">
+      <svg class="mark" style="width:38px;height:48px;color:var(--on-paper)"><use href="#m"/></svg>
+      <span class="word" style="font-size:28px">Full House</span>
+    </div>
+    <h1 style="font-size:64px;margin-top:44px">Everyone pays<br>their share.</h1>
+    <p class="sub" style="font-size:21px;color:var(--on-paper-soft);margin-top:20px">
+      The venue gets paid when it's a full house. Nobody fronts the bill.
+    </p>
+  </div>
+  <div class="window" style="left:840px;top:70px;width:1280px;height:800px"><img src="captures/full-house.png" style="width:1280px" alt=""></div>
+</section>
+
+<!-- ============ SCREENSHOT 1: one link, everyone pays (three phones) ============ -->
+<section class="art paper" id="shot-link" style="width:1600px;height:1000px" hidden>
+  <div style="position:absolute;left:182px;top:76px">
+    <div style="display:flex;align-items:center;gap:12px">
+      <svg class="mark" style="width:26px;height:33px;color:var(--on-paper)"><use href="#m"/></svg>
+      <span class="word" style="font-size:20px">Full House</span>
+    </div>
+    <h1 style="font-size:44px;margin-top:24px">One link, everyone pays their own seat</h1>
+  </div>
+  <div class="phone welcome" style="--s:.54;left:182px;top:220px"></div>
+  <div class="phone open"    style="--s:.54;left:642px;top:220px"></div>
+  <div class="phone pay"     style="--s:.54;left:1102px;top:220px"></div>
+  <div class="caps" style="position:absolute;left:182px;top:893px">
+    <p><b>Start.</b> Organise a night out, or pick which friend you are and pay your seat.</p>
+    <p><b>Open.</b> Nanret opens a booking at the cinema, paying for the first seat in the same step.</p>
+    <p><b>Pay.</b> Musa signs for one seat from the link, with no gas token. The relayer sends it.</p>
+  </div>
+</section>
+
+<!-- ============ SCREENSHOT 2: full, or everyone refunded (three phones) ============ -->
+<section class="art paper" id="shot-outcomes" style="width:1600px;height:1000px" hidden>
+  <div style="position:absolute;left:182px;top:76px">
+    <div style="display:flex;align-items:center;gap:12px">
+      <svg class="mark" style="width:26px;height:33px;color:var(--on-paper)"><use href="#m"/></svg>
+      <span class="word" style="font-size:20px">Full House</span>
+    </div>
+    <h1 style="font-size:44px;margin-top:24px">A full house, or everyone gets their money back</h1>
+  </div>
+  <div class="phone full"     style="--s:.54;left:182px;top:220px"></div>
+  <div class="phone ranout"   style="--s:.54;left:642px;top:220px"></div>
+  <div class="phone refunded" style="--s:.54;left:1102px;top:220px"></div>
+  <div class="caps" style="position:absolute;left:182px;top:893px">
+    <p><b>Full house.</b> The cinema is paid with the last seat. Nanret covered Musa's seat, and Musa paid it back.</p>
+    <p><b>The hold ran out.</b> A seat stayed empty. Anyone can send the refunds; nobody pays gas.</p>
+    <p><b>Refunded.</b> Everyone who paid got it back in one transaction.</p>
+  </div>
+</section>
+
+<!-- ============ SCREENSHOT 3: the venue's side (two phones + text) ============ -->
+<section class="art paper" id="shot-venue" style="width:1600px;height:1000px" hidden>
+  <div style="position:absolute;left:182px;top:76px;display:flex;align-items:center;gap:12px">
+    <svg class="mark" style="width:26px;height:33px;color:var(--on-paper)"><use href="#m"/></svg>
+    <span class="word" style="font-size:20px">Full House</span>
+  </div>
+  <div style="position:absolute;left:182px;top:330px;width:500px">
+    <h1 style="font-size:44px">The venue sets the terms</h1>
+    <p class="sub" style="font-size:20px;color:var(--on-paper-soft);margin-top:24px">
+      Each venue sets how long it holds seats and whether organisers may cover missing ones. Those terms and its payout
+      are fixed into every booking when it opens.
+    </p>
+    <p class="sub" style="font-size:20px;color:var(--on-paper-soft);margin-top:18px">
+      Its page lists every booking and the transaction that paid it, with a "Book as a group" link for its own site.
+    </p>
+  </div>
+  <div class="phone new"   style="--s:.6;left:742px;top:135px"></div>
+  <div class="phone venue" style="--s:.6;left:1112px;top:135px"></div>
+</section>
+
+<!-- ============ SCREENSHOT 4: the desktop stage, downscaled ============ -->
+<section class="art" id="shot-desktop" style="width:1600px;height:1000px" hidden>
+  <img src="captures/full-house.png" style="width:1600px;display:block" alt="">
+</section>
+
+<!-- ============ VIDEO COVER: dark, 16:9 ============ -->
+<section class="art ink" id="cover-ink" style="width:1920px;height:1080px" hidden>
+  <div style="position:absolute;left:128px;top:132px;width:860px">
+    <div style="display:flex;align-items:center;gap:20px">
+      <svg class="mark" style="width:58px;height:73px"><use href="#m"/></svg>
+      <span class="word" style="font-size:42px">Full House</span>
+    </div>
+    <h1 style="font-size:112px;margin-top:84px">Everyone pays their share.</h1>
+    <p class="sub" style="font-size:34px;color:var(--ink-soft);margin-top:36px;max-width:700px;text-wrap:balance">
+      The venue gets paid when it's a full house.
+    </p>
+  </div>
+  <div style="position:absolute;left:128px;bottom:120px;font-size:24px;color:var(--ink-soft);font-weight:500">
+    <span class="dot"></span>Live on QDay Aevum testnet
+  </div>
+  <div class="phone pay"  style="--s:.72;left:1060px;top:150px"></div>
+  <div class="phone full" style="--s:.72;left:1400px;top:110px"></div>
+</section>
+
+<script>
+  const show = () => document.querySelectorAll(".art").forEach((el) => (el.hidden = el.id !== location.hash.slice(1)));
+  show();
+  addEventListener("hashchange", show);
+</script>
+</body>
+</html>
