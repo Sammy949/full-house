@@ -34,6 +34,12 @@ their own LICENSE files, and the JavaScript packages are installed from npm.
 | tsx | 4.23.15 | MIT | examples (dev) |
 | typescript | 5.9.3 | Apache-2.0 | all (dev) |
 
+## ASCII art
+
+The home screen's background animation is the "plasma" piece from [ascii.rest](https://ascii.rest)
+([bas3line/ascii](https://github.com/bas3line/ascii)) 0.4.0, MIT licensed, © 2026 bas3line. It is copied unchanged
+into `web/src/lib/art/plasma.js`.
+
 ## Fonts
 
 | Font | License | Source |

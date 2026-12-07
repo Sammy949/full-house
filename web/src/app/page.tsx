@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { left } from "@/components/Booking";
 import { AppBar } from "@/components/AppBar";
-import { SwitchSheet, useIdentity } from "@/components/Identity";
+import { ROLE, Sheet, SwitchSheet, useIdentity } from "@/components/Identity";
+import { ScreenArt } from "@/components/ScreenArt";
 import { PhoneStage } from "@/components/Phone";
 import { useMyBookings, type BookingSummary } from "@/lib/reads";
 
@@ -20,55 +22,119 @@ function line(b: BookingSummary, now: number) {
   return `${b.venueName} · ${b.paidSeats} of ${b.seats} paid · ${left(b.deadline - now)}`;
 }
 
+function Chevron() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" className="choice-chevron">
+      <path d="M6 3l5 5-5 5" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function Choice({ title, sub, onClick, popup }: { title: string; sub: string; onClick: () => void; popup?: boolean }) {
+  return (
+    <button type="button" className="row row-link choice" aria-haspopup={popup ? "dialog" : undefined} onClick={onClick}>
+      <span className="who">
+        <b>{title}</b>
+        <small>{sub}</small>
+      </span>
+      <Chevron />
+    </button>
+  );
+}
+
+function FriendSheet({ onClose }: { onClose: () => void }) {
+  const { people, choose } = useIdentity();
+  const friends = people.filter((p) => ROLE[p.key] !== "Organiser");
+  return (
+    <Sheet title="Which friend are you?" note="Each one is a demo wallet with a little test tUSD8. You can switch any time." onClose={onClose}>
+      <div className="sheet-list" role="radiogroup" aria-label="Which friend are you">
+        {friends.map((p) => (
+          <button key={p.key} type="button" role="radio" aria-checked={false} className="sheet-opt" onClick={() => (choose(p.key), onClose())}>
+            <span>
+              {p.name}
+              <small>Friend · demo</small>
+            </span>
+          </button>
+        ))}
+      </div>
+    </Sheet>
+  );
+}
+
+/** Before anyone is chosen: what are you here to do? Organising makes you Nanret; paying asks which friend. */
+function Welcome() {
+  const { people, choose } = useIdentity();
+  const [friends, setFriends] = useState(false);
+  const organiser = people.find((p) => ROLE[p.key] === "Organiser");
+  return (
+    <main className="app home-empty">
+      <ScreenArt />
+      <AppBar />
+      <h1 className="app-title">Everyone pays their own seat.</h1>
+      <p className="app-status">The cinema is paid when it's a full house.</p>
+      <h2 className="section-h" style={{ marginTop: "auto" }}>What are you here to do?</h2>
+      <div className="rows">
+        {organiser && <Choice title="Organise a night out" sub={`You'll be ${organiser.name}, a demo organiser. Open a booking and share it.`} onClick={() => choose(organiser.key)} />}
+        {people.length > 1 && <Choice title="Pay my seat" sub="Pick which friend you are, then pay a seat on a booking." onClick={() => setFriends(true)} popup />}
+      </div>
+      <div className="center" style={{ marginTop: 8 }}>
+        <button type="button" className="textlink" onClick={() => choose("wallet")}>
+          {people.length ? "Use my own wallet instead" : "Connect your wallet"}
+        </button>
+      </div>
+      {friends && <FriendSheet onClose={() => setFriends(false)} />}
+      <SwitchSheet />
+    </main>
+  );
+}
+
 function Home() {
-  const { me, setSheetOpen } = useIdentity();
+  const { me, ready } = useIdentity();
   const mine = useMyBookings(me?.address);
   const now = Math.floor(Date.now() / 1000);
+  if (ready && !me) return <Welcome />;
   return (
     <main className="app">
       <AppBar />
       <h1 className="app-title">Everyone pays their own seat.</h1>
       <p className="app-status">The cinema is paid when it's a full house.</p>
-
-      <Link href="/new" className="primary" style={{ display: "grid", placeItems: "center", textDecoration: "none" }}>
-        Open a booking
-      </Link>
-
-      <h2 className="section-h">Your bookings</h2>
-      {!me ? (
+      {/* Until who you were last time is known, nothing below the title, so neither screen flashes. */}
+      {me && (
         <>
-          <p className="notice">Choose who you are to see your bookings. Try it as Nanret, Musa or Ada, or connect your own wallet.</p>
-          <button type="button" className="primary quiet" style={{ marginTop: 12 }} onClick={() => setSheetOpen(true)}>
-            Choose who you are
-          </button>
-        </>
-      ) : mine.isLoading ? (
-        <div className="rows" aria-busy="true">
-          {[0, 1].map((i) => (
-            <div key={i} className="row">
-              <span className="who" style={{ flex: 1 }}>
-                <span className="skel" style={{ display: "block", height: 14, width: "50%" }} />
-                <span className="skel" style={{ display: "block", height: 12, width: "80%", marginTop: 8 }} />
-              </span>
+          <Link href="/new" className="primary" style={{ display: "grid", placeItems: "center", textDecoration: "none" }}>
+            Open a booking
+          </Link>
+
+          <h2 className="section-h">Your bookings</h2>
+          {mine.isLoading ? (
+            <div className="rows" aria-busy="true">
+              {[0, 1].map((i) => (
+                <div key={i} className="row">
+                  <span className="who" style={{ flex: 1 }}>
+                    <span className="skel" style={{ display: "block", height: 14, width: "50%" }} />
+                    <span className="skel" style={{ display: "block", height: 12, width: "80%", marginTop: 8 }} />
+                  </span>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      ) : mine.isError ? (
-        <p className="notice bad">Couldn't read your bookings from the chain. It retries in a moment.</p>
-      ) : !mine.data?.length ? (
-        <p className="notice">Nothing yet. Open a booking, share the link, and everyone pays their own seat.</p>
-      ) : (
-        <div className="rows">
-          {mine.data.map((b) => (
-            <Link key={`${b.id}`} href={`/b/${b.id}`} className="row row-link">
-              <span className="who">
-                <b>{b.ref || `Booking ${b.id}`}</b>
-                <small>{line(b, now)}</small>
-              </span>
-              <span className="state">{b.role === "organiser" ? "Organising" : "Seat"}</span>
-            </Link>
-          ))}
-        </div>
+          ) : mine.isError ? (
+            <p className="notice bad">Couldn't read your bookings from the chain. It retries in a moment.</p>
+          ) : !mine.data?.length ? (
+            <p className="notice">Nothing yet. Open a booking, share the link, and everyone pays their own seat.</p>
+          ) : (
+            <div className="rows">
+              {mine.data.map((b) => (
+                <Link key={`${b.id}`} href={`/b/${b.id}`} className="row row-link">
+                  <span className="who">
+                    <b>{b.ref || `Booking ${b.id}`}</b>
+                    <small>{line(b, now)}</small>
+                  </span>
+                  <span className="state">{b.role === "organiser" ? "Organising" : "Seat"}</span>
+                </Link>
+              ))}
+            </div>
+          )}
+        </>
       )}
       <SwitchSheet />
     </main>

@@ -216,3 +216,26 @@ input { caret-color: var(--brass); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------------------------------------------------------------- home, before anyone is chosen */
+/* The gradient fades to --base by 68%, where the choices start; ScreenArt's plasma fades out in step (22% to 66%).
+   In the desktop phone the gradient goes on the glass instead, so it also runs behind the status bar. */
+.home-empty {
+  position: relative;
+  isolation: isolate; /* keeps .screen-art (z-index -1) above this background and below the content */
+  background: radial-gradient(120% 55% at 50% 0%, rgb(212 178 124 / 0.22), transparent 70%), linear-gradient(180deg, #2e171a 0%, #1f1013 45%, var(--base) 68%);
+}
+@media (min-width: 861px) {
+  .phone-glass:has(.home-empty) {
+    background: radial-gradient(120% 55% at 50% 0%, rgb(212 178 124 / 0.22), transparent 70%), linear-gradient(180deg, #2e171a 0%, #1f1013 45%, var(--base) 68%);
+  }
+  .phone-glass:has(.home-empty) .home-empty { background: none; }
+  /* The status bar is solid so scrolling content hides under it; this screen doesn't scroll, so let the gradient show. */
+  .phone-glass:has(.home-empty) .phone-status { background: transparent; }
+}
+.screen-art { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.screen-art pre { margin: 0; height: 100%; font-family: var(--mono); line-height: 1.15; white-space: pre; color: var(--brass); opacity: 0.34; }
+.choice { width: 100%; min-height: 88px; padding: 16px 18px; text-align: left; }
+.choice .who b { font-size: 17px; font-weight: 600; }
+.choice .who small { margin-top: 4px; font-size: 13px; }
+.choice-chevron { flex: none; color: var(--ink-soft); }

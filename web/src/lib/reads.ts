@@ -171,7 +171,8 @@ export function useMyBookings(me: Address | undefined) {
       );
       const out: BookingSummary[] = [];
       for (const row of rows) {
-        if (!row) continue;
+        // Cancelled bookings are left out: everyone was refunded and there is nothing to do on them. Each still opens by its link.
+        if (!row || STATUS[Number(row.b.status)] === "cancelled") continue;
         const key = row.b.venueId.toString();
         if (!venues.has(key)) venues.set(key, (await readVenue(client!, fh, row.b.venueId)).name);
         out.push({ id: row.id, venueName: venues.get(key)!, ref: refToText(row.b.ref), seats: Number(row.b.seats), paidSeats: Number(row.b.paidSeats), status: STATUS[Number(row.b.status)] ?? "open", deadline: Number(row.b.deadline), organiser: row.b.organiser, role: row.role });

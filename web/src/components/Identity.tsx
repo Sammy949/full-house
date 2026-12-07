@@ -33,6 +33,8 @@ interface IdentityState {
   /** False until /api/demo has answered, so the View-as list can hold its space. */
   peopleReady: boolean;
   me: Me;
+  /** False until who you were last time is known: the saved choice read, demo people loaded, a wallet reconnected. */
+  ready: boolean;
   choose: (key: string | "wallet") => void;
   act: (op: Op) => Promise<ActResult>;
   nameOf: (a: Address | undefined) => string;
@@ -42,12 +44,14 @@ interface IdentityState {
 }
 
 const Ctx = createContext<IdentityState | null>(null);
+/** Who you are lasts for this visit (this tab: reloads and links inside the app), not forever: a new tab or a pasted link
+ *  starts with no one chosen. Older versions kept it in localStorage; that copy is removed on load. */
 const STORE = "fh.as";
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
 export function IdentityProvider({ children }: { children: ReactNode }) {
   const { net } = useNetwork();
-  const { address, isConnected, chainId } = useAccount();
+  const { address, isConnected, chainId, status } = useAccount();
   const client = usePublicClient({ chainId: net.chain.id });
   const { signTypedDataAsync } = useSignTypedData();
   const { switchChainAsync } = useSwitchChain();
@@ -55,10 +59,13 @@ export function IdentityProvider({ children }: { children: ReactNode }) {
   const [people, setPeople] = useState<DemoPerson[]>([]);
   const [peopleReady, setPeopleReady] = useState(false);
   const [choice, setChoice] = useState<string | null>(null);
+  const [choiceRead, setChoiceRead] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
 
   useEffect(() => {
-    setChoice(localStorage.getItem(STORE));
+    localStorage.removeItem(STORE);
+    setChoice(sessionStorage.getItem(STORE));
+    setChoiceRead(true);
     fetch("/api/demo")
       .then((r) => r.json())
       .then((j) => setPeople(j.people ?? []))
@@ -72,9 +79,12 @@ export function IdentityProvider({ children }: { children: ReactNode }) {
     return p ? { kind: "demo", ...p } : null;
   }, [choice, people, isConnected, address]);
 
+  // With no choice, wait for the demo people too: the welcome screen lists them, so it appears once, complete.
+  const ready = choiceRead && (choice === "wallet" ? status !== "reconnecting" && status !== "connecting" : peopleReady);
+
   const choose = useCallback(
     (key: string) => {
-      localStorage.setItem(STORE, key);
+      sessionStorage.setItem(STORE, key);
       setChoice(key);
       if (key === "wallet" && !isConnected) openConnectModal?.();
     },
@@ -117,7 +127,7 @@ export function IdentityProvider({ children }: { children: ReactNode }) {
     [me, net, client, chainId, switchChainAsync, signTypedDataAsync],
   );
 
-  const value = useMemo(() => ({ people, peopleReady, me, choose, act, nameOf, isMe, sheetOpen, setSheetOpen }), [people, peopleReady, me, choose, act, nameOf, isMe, sheetOpen]);
+  const value = useMemo(() => ({ people, peopleReady, me, ready, choose, act, nameOf, isMe, sheetOpen, setSheetOpen }), [people, peopleReady, me, ready, choose, act, nameOf, isMe, sheetOpen]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
@@ -127,7 +137,7 @@ export function useIdentity() {
   return v;
 }
 
-const ROLE: Record<string, string> = { nanret: "Organiser", musa: "Friend", ada: "Friend" };
+export const ROLE: Record<string, string> = { nanret: "Organiser", musa: "Friend", ada: "Friend" };
 
 /** Desktop caption: who the phone is acting as. Same choices as the in-app Switch sheet. */
 export function ViewAs() {

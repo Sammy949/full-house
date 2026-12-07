@@ -95,7 +95,8 @@ function VenueBody({ v }: { v: Venue | undefined }) {
   const bookings = useVenueBookings(v?.id);
   const link = v && typeof window !== "undefined" ? `${location.origin}/new?venue=${v.id}` : "";
   const snippet = `<a href="${link}" style="display:inline-block;padding:12px 20px;border-radius:12px;background:#140c0e;color:#f3eae6;font:600 16px system-ui,sans-serif;text-decoration:none">Book as a group</a>`;
-  const list = bookings.data ?? [];
+  // Cancelled bookings are left out (everyone was refunded, nothing happened at the venue); each still opens by its link.
+  const list = (bookings.data ?? []).filter((b) => b.status !== "cancelled");
   const paidOut = list.filter((b) => b.status === "confirmed");
   const total = paidOut.reduce((s, b) => s + b.seatPrice * BigInt(b.seats), 0n);
 
