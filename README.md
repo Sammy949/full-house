@@ -311,8 +311,8 @@ already exist; the mechanism isn't new. What is different here:
 
 ## Business model
 
-**Planned, not built:** venues pay a small fee on each *confirmed* booking, so they only pay when they've been paid
-in full. The fee would also cover the relayer's gas. The contract deployed for this challenge takes no fee.
+**Planned, not built:** venues would pay a small fee on each *confirmed* booking, so they only pay after they've been
+paid in full. The fee would also cover the relayer's gas. The contract deployed for this challenge takes no fee.
 
 ## Honest limits
 
