@@ -1,6 +1,6 @@
 "use client";
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Address, PublicClient } from "viem";
 import { usePublicClient } from "wagmi";
@@ -60,31 +60,64 @@ async function readVenue(client: PublicClient, fh: Address, id: bigint): Promise
   return { id, name: v.name, holdWindow: Number(v.holdWindow), allowBackstop: v.allowBackstop, active: v.active, payout: v.payout };
 }
 
-async function readBooking(client: PublicClient, fh: Address, id: bigint, me: Address | undefined, known: Address[]): Promise<BookingView | null> {
+/** Every venue, read straight from the contract. Shared by the venue picker and the booking read. */
+function venuesQuery(client: PublicClient | undefined, fh: Address | undefined, chainId: number) {
+  return {
+    queryKey: ["venues", chainId],
+    queryFn: async (): Promise<Venue[]> => {
+      const n = await client!.readContract({ address: fh!, abi: fullHouseAbi, functionName: "venueCount" });
+      const ids = Array.from({ length: Number(n) }, (_, i) => BigInt(i + 1));
+      return Promise.all(ids.map((id) => readVenue(client!, fh!, id)));
+    },
+    staleTime: 60_000,
+  };
+}
+
+/** A venue from the shared venue list (no extra round trip once it's loaded), read directly if it isn't there. */
+async function venueById(qc: QueryClient, client: PublicClient, fh: Address, chainId: number, id: bigint): Promise<Venue> {
+  const all = await qc.ensureQueryData(venuesQuery(client, fh, chainId)).catch(() => [] as Venue[]);
+  return all.find((v) => v.id === id) ?? readVenue(client, fh, id);
+}
+
+/**
+ * Two round trips: everything that doesn't depend on the booking goes out together with the booking itself (one
+ * multicall, as wagmi batches reads), then the seats each payer holds. The venue comes from the shared venue list.
+ */
+async function readBooking(qc: QueryClient, client: PublicClient, fh: Address, chainId: number, id: bigint, me: Address | undefined, known: Address[]): Promise<BookingView | null> {
   const r = (functionName: string, args: unknown[]) => client.readContract({ address: fh, abi: fullHouseAbi, functionName, args } as never) as Promise<never>;
-  const [b, payers, block] = await Promise.all([r("getBooking", [id]) as Promise<any>, r("payersOf", [id]) as Promise<Address[]>, client.getBlock()]);
-  if (!b || Number(b.status) === BookingStatus.None) return null;
-  const venue = await readVenue(client, fh, b.venueId);
-  const held = await Promise.all(payers.map((p) => r("seatsHeld", [id, p]) as Promise<number>));
   const lower = new Set<string>();
+  // The organiser is filtered out after the booking is read; reading their debt row too costs nothing extra.
   const watch = [...known, ...tagged(), ...(me ? [me] : [])].filter((a) => {
     const k = a.toLowerCase();
-    if (lower.has(k) || k === b.organiser.toLowerCase()) return false;
+    if (lower.has(k)) return false;
     lower.add(k);
     return true;
   });
-  const ious = Number(b.backstopSeats) > 0
-    ? (await Promise.all(watch.map(async (a) => ({ address: a, owed: (await r("iou", [id, a])) as bigint, assigned: (await r("iouAssigned", [id, a])) as bigint })))).filter((x) => x.assigned > 0n)
-    : [];
-  let mine: BookingView["me"];
-  if (me) {
-    const [h, balance, refundCredit] = await Promise.all([
-      r("seatsHeld", [id, me]) as Promise<number>,
-      client.readContract({ address: TUSD8_ADDRESS, abi: erc20Abi, functionName: "balanceOf", args: [me] }),
-      r("refundCredit", [me]) as Promise<bigint>,
-    ]);
-    mine = { held: Number(h), balance, refundCredit };
-  }
+  const venues = qc.ensureQueryData(venuesQuery(client, fh, chainId)).catch(() => [] as Venue[]);
+  const [b, payers, block, debts, mineRaw] = await Promise.all([
+    r("getBooking", [id]) as Promise<any>,
+    r("payersOf", [id]) as Promise<Address[]>,
+    client.getBlock(),
+    Promise.all(watch.map(async (a) => {
+      const [owed, assigned] = await Promise.all([r("iou", [id, a]) as Promise<bigint>, r("iouAssigned", [id, a]) as Promise<bigint>]);
+      return { address: a, owed, assigned };
+    })),
+    me
+      ? Promise.all([
+          r("seatsHeld", [id, me]) as Promise<number>,
+          client.readContract({ address: TUSD8_ADDRESS, abi: erc20Abi, functionName: "balanceOf", args: [me] }),
+          r("refundCredit", [me]) as Promise<bigint>,
+        ])
+      : undefined,
+  ]);
+  if (!b || Number(b.status) === BookingStatus.None) return null;
+  const [venue, held] = await Promise.all([
+    venues.then((all) => all.find((v) => v.id === b.venueId) ?? readVenue(client, fh, b.venueId)),
+    Promise.all(payers.map((p) => r("seatsHeld", [id, p]) as Promise<number>)),
+  ]);
+  const organiser = (b.organiser as Address).toLowerCase();
+  const ious = debts.filter((x) => x.assigned > 0n && x.address.toLowerCase() !== organiser);
+  const mine: BookingView["me"] = mineRaw ? { held: Number(mineRaw[0]), balance: mineRaw[1], refundCredit: mineRaw[2] } : undefined;
   return {
     id,
     venue,
@@ -105,32 +138,69 @@ async function readBooking(client: PublicClient, fh: Address, id: bigint, me: Ad
   };
 }
 
-export function useBooking(id: bigint | undefined, me: Address | undefined, known: Address[]) {
+const bookingKey = (chainId: number, id: bigint | undefined, me: Address | undefined, known: Address[]) => ["booking", chainId, id?.toString(), me, known.join()];
+
+/** `ready`: who you are and the demo people are known, so the first read is the one that's kept. */
+export function useBooking(id: bigint | undefined, me: Address | undefined, known: Address[], ready = true) {
   const { net } = useNetwork();
+  const qc = useQueryClient();
   const client = usePublicClient({ chainId: net.chain.id });
+  const key = bookingKey(net.chain.id, id, me, known);
   return useQuery({
-    queryKey: ["booking", net.chain.id, id?.toString(), me, known.join()],
-    queryFn: () => readBooking(client!, net.fullHouse!, id!, me, known),
-    enabled: !!client && !!net.fullHouse && id !== undefined,
+    queryKey: key,
+    queryFn: async () => {
+      const view = await readBooking(qc, client!, net.fullHouse!, net.chain.id, id!, me, known);
+      // A booking never stops existing. The public RPC is load-balanced and a lagging node can answer "none" for a
+      // booking another node just created: keep what we had and read again on the next tick.
+      if (view === null) {
+        const had = qc.getQueryData<BookingView | null>(key);
+        if (had) return had;
+      }
+      return view;
+    },
+    enabled: ready && !!client && !!net.fullHouse && id !== undefined,
     refetchInterval: 4000,
     // Switching who you are changes the key; keep showing the booking while the new view loads.
     placeholderData: keepPreviousData,
   });
 }
 
+/**
+ * Right after opening a booking, the app already knows what's on-chain: the organiser's own seat is paid, nothing
+ * else has happened, and the hold started a moment ago. Put that in the cache so /b/<id> shows the card at once;
+ * the page's first read replaces it within a second (the deadline here is this device's estimate until then).
+ */
+export function useSeedNewBooking() {
+  const { net } = useNetwork();
+  const qc = useQueryClient();
+  return (s: { id: bigint; venue: Venue; organiser: Address; seatPrice: bigint; seats: number; ref: string; known: Address[] }) => {
+    const view: BookingView = {
+      id: s.id,
+      venue: s.venue,
+      organiser: s.organiser,
+      seatPrice: s.seatPrice,
+      seats: s.seats,
+      paidSeats: 1,
+      backstopSeats: 0,
+      iouSeats: 0,
+      allowBackstop: s.venue.allowBackstop,
+      status: "open",
+      deadline: Math.floor(Date.now() / 1000) + s.venue.holdWindow,
+      ref: s.ref,
+      payers: [{ address: s.organiser, held: 1 }],
+      ious: [],
+      clockSkew: 0,
+      me: { held: 1, balance: 0n, refundCredit: 0n },
+    };
+    // updatedAt 0: seeded data counts as stale, so the page reads the chain as soon as it mounts.
+    qc.setQueryData(bookingKey(net.chain.id, s.id, s.organiser, s.known), view, { updatedAt: 0 });
+  };
+}
+
 export function useVenues() {
   const { net } = useNetwork();
   const client = usePublicClient({ chainId: net.chain.id });
-  return useQuery({
-    queryKey: ["venues", net.chain.id],
-    queryFn: async () => {
-      const n = await client!.readContract({ address: net.fullHouse!, abi: fullHouseAbi, functionName: "venueCount" });
-      const ids = Array.from({ length: Number(n) }, (_, i) => BigInt(i + 1));
-      return Promise.all(ids.map((id) => readVenue(client!, net.fullHouse!, id)));
-    },
-    enabled: !!client && !!net.fullHouse,
-    staleTime: 60_000,
-  });
+  return useQuery({ ...venuesQuery(client, net.fullHouse, net.chain.id), enabled: !!client && !!net.fullHouse });
 }
 
 export interface BookingSummary {
@@ -148,11 +218,14 @@ export interface BookingSummary {
 /** The newest bookings you organise or hold a seat in (scans the last 40 bookings; no log queries needed). */
 export function useMyBookings(me: Address | undefined) {
   const { net } = useNetwork();
+  const qc = useQueryClient();
   const client = usePublicClient({ chainId: net.chain.id });
   return useQuery({
     queryKey: ["mine", net.chain.id, me],
     queryFn: async (): Promise<BookingSummary[]> => {
       const fh = net.fullHouse!;
+      // Start the venue list alongside the count, so venue names are in hand when the rows arrive.
+      void qc.ensureQueryData(venuesQuery(client!, fh, net.chain.id)).catch(() => undefined);
       const n = Number(await client!.readContract({ address: fh, abi: fullHouseAbi, functionName: "bookingCount" }));
       const ids = Array.from({ length: Math.min(40, n) }, (_, i) => BigInt(n - i));
       const venues = new Map<string, string>();
@@ -169,13 +242,14 @@ export function useMyBookings(me: Address | undefined) {
           return { id, b, role: organiser ? ("organiser" as const) : ("seat" as const) };
         }),
       );
+      // Cancelled bookings are left out: everyone was refunded and there is nothing to do on them. Each still opens by its link.
+      const kept = rows.filter((row) => !!row && STATUS[Number(row.b.status)] !== "cancelled") as NonNullable<(typeof rows)[number]>[];
+      await Promise.all(
+        [...new Set(kept.map((row) => row.b.venueId))].map(async (vid) => venues.set(vid.toString(), (await venueById(qc, client!, fh, net.chain.id, vid)).name)),
+      );
       const out: BookingSummary[] = [];
-      for (const row of rows) {
-        // Cancelled bookings are left out: everyone was refunded and there is nothing to do on them. Each still opens by its link.
-        if (!row || STATUS[Number(row.b.status)] === "cancelled") continue;
-        const key = row.b.venueId.toString();
-        if (!venues.has(key)) venues.set(key, (await readVenue(client!, fh, row.b.venueId)).name);
-        out.push({ id: row.id, venueName: venues.get(key)!, ref: refToText(row.b.ref), seats: Number(row.b.seats), paidSeats: Number(row.b.paidSeats), status: STATUS[Number(row.b.status)] ?? "open", deadline: Number(row.b.deadline), organiser: row.b.organiser, role: row.role });
+      for (const row of kept) {
+        out.push({ id: row.id, venueName: venues.get(row.b.venueId.toString())!, ref: refToText(row.b.ref), seats: Number(row.b.seats), paidSeats: Number(row.b.paidSeats), status: STATUS[Number(row.b.status)] ?? "open", deadline: Number(row.b.deadline), organiser: row.b.organiser, role: row.role });
       }
       return out;
     },

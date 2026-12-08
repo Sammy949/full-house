@@ -46,9 +46,9 @@ function Result({ r, done }: { r: ActResult | null; done: string }) {
 export default function BookingPage() {
   const params = useParams<{ id: string }>();
   const id = /^\d{1,20}$/.test(params.id) ? BigInt(params.id) : undefined;
-  const { me, people, act, nameOf, isMe, setSheetOpen } = useIdentity();
+  const { me, people, peopleReady, ready, act, nameOf, isMe, setSheetOpen } = useIdentity();
   const known = people.map((p) => p.address);
-  const q = useBooking(id, me?.address, known);
+  const q = useBooking(id, me?.address, known, ready && peopleReady);
   const b = q.data;
   const secondsLeft = useSecondsLeft(b?.deadline, b?.clockSkew ?? 0) ?? 0;
   const [busy, setBusy] = useState<string | null>(null);

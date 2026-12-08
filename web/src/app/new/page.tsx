@@ -3,12 +3,12 @@
 import { useRouter } from "next/navigation";
 import { use, useEffect, useMemo, useRef, useState } from "react";
 import { parseUnits } from "viem";
-import { refFromText } from "@full-house/fullhouse";
+import { refFromText, refToText } from "@full-house/fullhouse";
 import { CinemaSeat, fmt, isCinema } from "@/components/Booking";
 import { AppBar } from "@/components/AppBar";
 import { ROLE, SwitchSheet, useIdentity } from "@/components/Identity";
 import { PhoneStage } from "@/components/Phone";
-import { useVenues, type Venue } from "@/lib/reads";
+import { useSeedNewBooking, useVenues, type Venue } from "@/lib/reads";
 
 /**
  * Two pages in one route.
@@ -70,7 +70,8 @@ function splitRef(ref: string) {
 /** Opening a booking, shared by both layouts: sign as whoever you are, then go to the booking. */
 function useOpen() {
   const router = useRouter();
-  const { act } = useIdentity();
+  const { act, me, people } = useIdentity();
+  const seed = useSeedNewBooking();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function open(venue: Venue, units: bigint, seats: number, ref: string) {
@@ -78,6 +79,10 @@ function useOpen() {
     setError(null);
     const r = await act({ op: "create", venueId: `${venue.id}`, seatPrice: `${units}`, seats, ref: refFromText(ref) });
     setBusy(false);
+    // Confirmed on-chain (status 200): show the new booking straight away. A 202 (sent, not yet seen) reads the chain.
+    if (r.ok && r.bookingId && r.status === 200 && me) {
+      seed({ id: BigInt(r.bookingId), venue, organiser: me.address, seatPrice: units, seats, ref: refToText(refFromText(ref)), known: people.map((p) => p.address) });
+    }
     if (r.ok && r.bookingId) router.push(`/b/${r.bookingId}`);
     else if (r.ok) setError(r.message ?? "Sent. Find it under Your bookings in a moment.");
     else setError(r.message ?? "Couldn't open the booking. Nothing was charged.");
