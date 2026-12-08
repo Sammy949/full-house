@@ -69,7 +69,13 @@ export const policy = {
   dailyTxLimit: num("RELAYER_DAILY_TX_LIMIT", 500),
   maxQueued: 20,
   maxGasPrice: parseGwei(String(num("RELAYER_MAX_GAS_PRICE_GWEI", 10))),
-  maxGas: BigInt(num("RELAYER_MAX_GAS", 2_000_000)),
+  /**
+   * The gas limit of every relayed transaction. No per-request estimate: on Aevum testnet it took 2-4.5 s, most of
+   * the wait. The simulation still refuses anything that would revert. The heaviest call measured on a fork of
+   * Aevum is about 420k (cancelling a 16-seat booking that refunds 15 payers; MAX_SEATS is 16), so 1M leaves about
+   * twice that. A legacy transaction is only charged for the gas it uses.
+   */
+  maxGas: BigInt(num("RELAYER_MAX_GAS", 1_000_000)),
   minBalance: parseEther(String(num("RELAYER_MIN_BALANCE", 0.005))),
   minSeatPrice: BigInt(num("RELAYER_MIN_SEAT_PRICE_UNITS", 10_000)), // 0.01 tUSD8
   receiptTimeoutMs: 45_000,
@@ -172,6 +178,19 @@ function serially<T>(fn: () => Promise<T>): Promise<T> {
   const run = queue.then(fn, fn);
   queue = run.catch(() => undefined);
   return run;
+}
+
+type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
+/** Start a read now and decide about its result later, without an unhandled rejection in between. */
+function settle<T>(p: Promise<T>): Promise<Settled<T>> {
+  return p.then(
+    (value) => ({ ok: true as const, value }),
+    (error: unknown) => ({ ok: false as const, error }),
+  );
+}
+function unwrap<T>(r: Settled<T>): T {
+  if (!r.ok) throw r.error;
+  return r.value;
 }
 
 // ---------------------------------------------------------------- errors
@@ -289,7 +308,8 @@ async function receiptOf(client: Client, hash: Hex, timeoutMs: number): Promise<
     } catch {
       // not mined yet, or the RPC hiccupped: ask again
     }
-    await new Promise((r) => setTimeout(r, 1_000));
+    // Blocks come about every second: ask a few times a second so a landed transaction is seen promptly.
+    await new Promise((r) => setTimeout(r, 250));
   }
   return undefined;
 }
@@ -320,19 +340,30 @@ export async function relay(req: RelayRequest, net: Network, account: PrivateKey
         body: { status: "unknown", hash, explorer, message: "It may have gone through. Check the link before you sign again." },
       });
       try {
-        const early = await preflight(req, client, fullHouse);
-        if (early) return early;
-        rollDay();
-        if (sentToday >= policy.dailyTxLimit) return refuse(503, "DAILY_LIMIT", "The relayer reached its daily limit. Try again tomorrow.");
-
         const { functionName, args } = contractCall(req);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const call = { account, address: fullHouse, abi: fullHouseAbi, functionName, args } as any;
 
+        // Every read below is independent of the others, so they all go out at once (one round trip instead of
+        // five). The checks are still applied one by one, in the same order, and nothing is signed or sent until
+        // every one has passed. A refused request only costs a few wasted reads.
+        const checks = {
+          early: settle(preflight(req, client, fullHouse)),
+          simulation: settle(client.simulateContract(call)),
+          gasPrice: settle(client.getGasPrice()),
+          balance: settle(client.getBalance({ address: account.address })),
+          nonce: settle(client.getTransactionCount({ address: account.address, blockTag: "pending" })),
+        };
+
+        const early = unwrap(await checks.early);
+        if (early) return early;
+        rollDay();
+        if (sentToday >= policy.dailyTxLimit) return refuse(503, "DAILY_LIMIT", "The relayer reached its daily limit. Try again tomorrow.");
+
         // Simulate first: a request that would revert is refused here, for free, with the reason.
-        try {
-          await client.simulateContract(call);
-        } catch (e) {
+        const simulation = await checks.simulation;
+        if (!simulation.ok) {
+          const e = simulation.error;
           // Only a real revert means the request is bad. A timeout or RPC error says nothing about it.
           if (isRevert(e)) return refuse(422, "WOULD_REVERT", explainRevert(e));
           console.error("[relay] simulation failed without a revert:", e instanceof BaseError ? e.shortMessage : e);
@@ -347,29 +378,22 @@ export async function relay(req: RelayRequest, net: Network, account: PrivateKey
           return refuse(429, "SIGNER_DAILY_LIMIT", "This address has reached the relayer's daily limit. Try again tomorrow.");
         }
 
-        const gasPrice = await client.getGasPrice();
+        const gasPrice = unwrap(await checks.gasPrice);
         if (gasPrice > policy.maxGasPrice) {
           return refuse(503, "GAS_PRICE_HIGH", "Network fees are unusually high right now, so the relayer is waiting. Try again later.");
         }
-        let estimate: bigint;
-        try {
-          estimate = await client.estimateContractGas(call);
-        } catch (e) {
-          // Estimation runs against the pending block, a little later than the simulation: it can still revert.
-          if (isRevert(e)) return refuse(422, "WOULD_REVERT", explainRevert(e));
-          throw e;
-        }
-        if (estimate > policy.maxGas) return refuse(422, "GAS_TOO_HIGH", "This transaction needs more gas than the relayer allows.");
-        const gas = (estimate * 12n) / 10n;
+        const gas = policy.maxGas;
 
-        const balance = await client.getBalance({ address: account.address });
+        const balance = unwrap(await checks.balance);
         if (balance < policy.minBalance || balance < gas * gasPrice) {
           console.error(`[relay] out of gas: ${formatEther(balance)} left on ${net.label}`);
           return refuse(503, "RELAYER_OUT_OF_GAS", "The relayer is out of gas, so nothing was sent. Your signature wasn't used; try again later.");
         }
 
+        // Read alongside the checks. Jobs run one at a time, and "pending" also counts an earlier transaction
+        // that is still waiting to land, so nothing else can take this nonce in between.
+        const nonce = unwrap(await checks.nonce);
         // Sign here so the hash is known before anything leaves this process.
-        const nonce = await client.getTransactionCount({ address: account.address, blockTag: "pending" });
         const serializedTransaction = await account.signTransaction({
           type: "legacy",
           chainId: net.chain.id,

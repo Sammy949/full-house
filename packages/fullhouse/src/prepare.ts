@@ -56,35 +56,42 @@ export function randomSalt(): Hex {
 export async function prepareCreate(
   p: Common & { organiser: Address; venueId: bigint; seatPrice: bigint; seats: number; ref: Hex; salt?: Hex },
 ) {
-  const { chainId, token } = await chainAndToken(p.client, p.fullHouse);
   const salt = p.salt ?? randomSalt();
-  const nonce = await p.client.readContract({
-    address: p.fullHouse,
-    abi: fullHouseAbi,
-    functionName: "createNonce",
-    args: [p.organiser, p.venueId, p.seatPrice, p.seats, p.ref, salt],
-  });
-  const window = await chainWindow(p.client, p.seconds);
+  // Independent reads go out together: one round trip instead of three.
+  const [{ chainId, token }, nonce, window] = await Promise.all([
+    chainAndToken(p.client, p.fullHouse),
+    p.client.readContract({
+      address: p.fullHouse,
+      abi: fullHouseAbi,
+      functionName: "createNonce",
+      args: [p.organiser, p.venueId, p.seatPrice, p.seats, p.ref, salt],
+    }),
+    chainWindow(p.client, p.seconds),
+  ]);
   const message = { from: p.organiser, value: p.seatPrice, nonce, ...window };
   return { salt, ...window, typedData: paymentTypedData(chainId, token, p.fullHouse, message) };
 }
 
 /** A friend pays their seat. */
 export async function prepareSeat(p: Common & { bookingId: bigint; payer: Address }) {
-  const { chainId, token } = await chainAndToken(p.client, p.fullHouse);
-  const [booking, nonce] = await Promise.all([
+  const [{ chainId, token }, booking, nonce, window] = await Promise.all([
+    chainAndToken(p.client, p.fullHouse),
     p.client.readContract({ address: p.fullHouse, abi: fullHouseAbi, functionName: "getBooking", args: [p.bookingId] }),
     p.client.readContract({ address: p.fullHouse, abi: fullHouseAbi, functionName: "seatNonce", args: [p.bookingId, p.payer] }),
+    chainWindow(p.client, p.seconds),
   ]);
-  const window = await chainWindow(p.client, p.seconds);
   const message = { from: p.payer, value: booking.seatPrice, nonce, ...window };
   return { ...window, typedData: paymentTypedData(chainId, token, p.fullHouse, message) };
 }
 
 /** The organiser pays every seat still missing, and the booking confirms. */
 export async function prepareCover(p: Common & { bookingId: bigint; organiser: Address }) {
-  const { chainId, token } = await chainAndToken(p.client, p.fullHouse);
-  const booking = await p.client.readContract({ address: p.fullHouse, abi: fullHouseAbi, functionName: "getBooking", args: [p.bookingId] });
+  const [{ chainId, token }, booking, window] = await Promise.all([
+    chainAndToken(p.client, p.fullHouse),
+    p.client.readContract({ address: p.fullHouse, abi: fullHouseAbi, functionName: "getBooking", args: [p.bookingId] }),
+    chainWindow(p.client, p.seconds),
+  ]);
+  // The nonce depends on how many seats are paid, so it waits for the booking.
   const nonce = await p.client.readContract({
     address: p.fullHouse,
     abi: fullHouseAbi,
@@ -92,18 +99,17 @@ export async function prepareCover(p: Common & { bookingId: bigint; organiser: A
     args: [p.bookingId, booking.paidSeats],
   });
   const value = BigInt(booking.seats - booking.paidSeats) * booking.seatPrice;
-  const window = await chainWindow(p.client, p.seconds);
   return { ...window, value, typedData: paymentTypedData(chainId, token, p.fullHouse, { from: p.organiser, value, nonce, ...window }) };
 }
 
 /** A debtor pays the organiser everything they owe on a booking. */
 export async function prepareSettle(p: Common & { bookingId: bigint; debtor: Address }) {
-  const { chainId, token } = await chainAndToken(p.client, p.fullHouse);
-  const [value, nonce] = await Promise.all([
+  const [{ chainId, token }, value, nonce, window] = await Promise.all([
+    chainAndToken(p.client, p.fullHouse),
     p.client.readContract({ address: p.fullHouse, abi: fullHouseAbi, functionName: "iou", args: [p.bookingId, p.debtor] }),
     p.client.readContract({ address: p.fullHouse, abi: fullHouseAbi, functionName: "iouNonce", args: [p.bookingId, p.debtor] }),
+    chainWindow(p.client, p.seconds),
   ]);
-  const window = await chainWindow(p.client, p.seconds);
   return { ...window, value, typedData: paymentTypedData(chainId, token, p.fullHouse, { from: p.debtor, value, nonce, ...window }) };
 }
 
