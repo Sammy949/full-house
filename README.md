@@ -35,7 +35,7 @@ seat. If the venue's hold window runs out first, everyone is refunded.
 | Aevum integration | FullHouse is deployed on Aevum testnet at `0xd06bcC42EC9Ce7BD5aedebD4C6d9D870713458e4` and settles in tUSD8 with EIP-3009 signed payments. Live runs with transaction hashes: [docs/PROOF.md](docs/PROOF.md). |
 | Live deployment | https://usefullhouse.vercel.app, on Aevum testnet. Setup to run it yourself: [Run it locally](#run-it-locally). |
 | Documentation | The problem: above, with [evidence](#evidence-and-prior-art). Architecture and workflows: [How it works](#how-it-works). Aevum specifics: [Aevum integration](#aevum-integration). Reproduce it: [Reproduce on a local fork](#reproduce-on-a-local-fork). Limits: [Honest limits](#honest-limits). Technologies: [Built with](#built-with). Third-party licences: [NOTICE.md](NOTICE.md). |
-| Demo video | _Link added at submission._ |
+| Demo video | https://youtu.be/EYDpZ-0N_9Q |
 | Images | Logo, banners, cover and screenshots for the listing: [docs/submission/](docs/submission/). |
 
 ## Try it
